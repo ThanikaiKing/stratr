@@ -91,56 +91,65 @@ export default function Dashboard() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card>
+        <Card className="relative overflow-hidden border-primary/10 bg-background/50 backdrop-blur-sm transition-all hover:shadow-md hover:border-primary/20 group">
+          <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Overall Progress</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{totalProgress.toFixed(0)}%</div>
-            <Progress value={totalProgress} className="mt-2" />
+            <div className="text-3xl font-bold tracking-tight text-primary">{totalProgress.toFixed(0)}%</div>
+            <Progress value={totalProgress} className="mt-3 h-2 w-full bg-primary/10" />
           </CardContent>
         </Card>
-        <Card>
+        <Card className="relative overflow-hidden border-border/50 bg-background/50 backdrop-blur-sm transition-all hover:shadow-md hover:border-border group">
+          <div className="absolute inset-0 bg-gradient-to-br from-blue-500/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Objectives</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{objectives?.length || 0}</div>
-            <p className="text-xs text-muted-foreground">Active in current quarter</p>
+            <div className="text-3xl font-bold tracking-tight">{objectives?.length || 0}</div>
+            <p className="text-xs text-muted-foreground mt-1">Active in current quarter</p>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="relative overflow-hidden border-border/50 bg-background/50 backdrop-blur-sm transition-all hover:shadow-md hover:border-border group">
+          <div className="absolute inset-0 bg-gradient-to-br from-amber-500/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Key Results</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{keyResults?.length || 0}</div>
-            <p className="text-xs text-muted-foreground">Measurable outcomes</p>
+            <div className="text-3xl font-bold tracking-tight">{keyResults?.length || 0}</div>
+            <p className="text-xs text-muted-foreground mt-1">Measurable outcomes</p>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="relative overflow-hidden border-border/50 bg-background/50 backdrop-blur-sm transition-all hover:shadow-md hover:border-border group">
+          <div className="absolute inset-0 bg-gradient-to-br from-emerald-500/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Action Items</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">
-              {allActionItems?.filter(ai => ai.completed).length || 0} / {allActionItems?.length || 0}
+            <div className="text-3xl font-bold tracking-tight">
+              {allActionItems?.filter(ai => ai.completed).length || 0} <span className="text-muted-foreground text-xl font-normal">/ {allActionItems?.length || 0}</span>
             </div>
-            <p className="text-xs text-muted-foreground">Completed tasks</p>
+            <p className="text-xs text-muted-foreground mt-1">Completed tasks</p>
           </CardContent>
         </Card>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
-        <Card className="lg:col-span-4">
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-7">
+        <Card className="lg:col-span-4 border-border/50 bg-background/50 backdrop-blur-sm shadow-sm">
           <CardHeader>
-            <CardTitle>Objectives</CardTitle>
+            <CardTitle className="text-xl">Objectives Focus</CardTitle>
             <CardDescription>Your main goals for this quarter.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             {!objectives || objectives.length === 0 ? (
-              <div className="text-center text-sm text-muted-foreground py-4">
-                No objectives found for this quarter.
+              <div className="flex flex-col items-center justify-center py-10 text-center border-2 border-dashed rounded-xl border-muted">
+                <div className="bg-muted p-3 rounded-full mb-3">
+                  <Plus className="h-6 w-6 text-muted-foreground" />
+                </div>
+                <h3 className="font-semibold mb-1">No Objectives</h3>
+                <p className="text-sm text-muted-foreground mb-4 max-w-sm">You haven't defined any objectives for this quarter yet.</p>
+                <Button size="sm" onClick={() => router.push(`/quarters/${currentQuarter.id}`)}>Set Objectives</Button>
               </div>
             ) : (
               objectives.map(objective => {
@@ -155,17 +164,21 @@ export default function Dashboard() {
                 }
 
                 return (
-                  <div key={objective.id} className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium">{objective.title}</span>
-                        <span className={cn("px-2 py-0.5 rounded text-xs font-medium", getStatusColor(objective.status))}>
-                          {getStatusLabel(objective.status)}
-                        </span>
+                  <div key={objective.id} className="group flex flex-col gap-2 rounded-xl border border-border/40 bg-muted/20 p-4 transition-all hover:bg-muted/40">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex flex-col gap-1.5">
+                        <span className="font-semibold text-foreground/90">{objective.title}</span>
+                        <div className="flex items-center gap-2">
+                          <span className={cn("px-2 py-0.5 rounded-full text-[10px] uppercase tracking-wider font-bold", getStatusColor(objective.status))}>
+                            {getStatusLabel(objective.status)}
+                          </span>
+                        </div>
                       </div>
-                      <span className="text-sm font-medium">{progress.toFixed(0)}%</span>
+                      <div className="flex flex-col items-end">
+                        <span className="text-lg font-bold text-primary">{progress.toFixed(0)}%</span>
+                      </div>
                     </div>
-                    <Progress value={progress} />
+                    <Progress value={progress} className="h-1.5 w-full bg-muted mt-2" />
                   </div>
                 )
               })
@@ -173,28 +186,29 @@ export default function Dashboard() {
           </CardContent>
         </Card>
         
-        <Card className="lg:col-span-3">
+        <Card className="lg:col-span-3 border-border/50 bg-background/50 backdrop-blur-sm shadow-sm">
           <CardHeader>
-            <CardTitle>Upcoming Action Items</CardTitle>
+            <CardTitle className="text-xl">Priority Action Items</CardTitle>
             <CardDescription>Tasks that need your attention.</CardDescription>
           </CardHeader>
           <CardContent>
             {!upcomingActionItems || upcomingActionItems.length === 0 ? (
-              <div className="text-center text-sm text-muted-foreground py-4">
-                No pending action items.
+              <div className="flex flex-col items-center justify-center py-10 text-center border-2 border-dashed rounded-xl border-muted">
+                <p className="text-sm text-muted-foreground">You are all caught up!</p>
               </div>
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-3">
                 {upcomingActionItems.map(item => (
-                  <div key={item.id} className="flex items-center justify-between">
-                    <div className="flex flex-col">
-                      <span className="text-sm font-medium">{item.title}</span>
+                  <div key={item.id} className="flex items-center justify-between p-3 rounded-lg border border-border/40 bg-card hover:bg-accent transition-colors">
+                    <div className="flex flex-col gap-1">
+                      <span className="text-sm font-medium leading-none">{item.title}</span>
                       {item.dueDate && (
-                        <span className="text-xs text-muted-foreground">
-                          Due: {item.dueDate.toLocaleDateString()}
+                        <span className="text-xs font-medium text-muted-foreground">
+                          Due: {item.dueDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
                         </span>
                       )}
                     </div>
+                    <div className="h-4 w-4 rounded-full border-2 border-muted-foreground/30" />
                   </div>
                 ))}
               </div>

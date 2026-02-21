@@ -55,17 +55,18 @@ export default function QuartersPage() {
             const quarterObjectives = allObjectives?.filter(o => o.quarterId === quarter.id) || []
             
             return (
-              <Card key={quarter.id} className="flex flex-col">
-                <CardHeader className="flex flex-row items-start justify-between space-y-0">
+              <Card key={quarter.id} className="group flex flex-col overflow-hidden border-border/50 bg-background/50 backdrop-blur-sm shadow-sm transition-all hover:shadow-md hover:border-primary/30">
+                <div className="h-1.5 w-full bg-gradient-to-r from-primary/40 via-primary/20 to-transparent" />
+                <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
                   <div>
-                    <CardTitle className="text-2xl">Q{quarter.quarter} {quarter.year}</CardTitle>
-                    <CardDescription>
+                    <CardTitle className="text-2xl font-bold tracking-tight">Q{quarter.quarter} <span className="text-muted-foreground font-medium">{quarter.year}</span></CardTitle>
+                    <CardDescription className="mt-1">
                       {format(quarter.startDate, 'MMM d')} - {format(quarter.endDate, 'MMM d, yyyy')}
                     </CardDescription>
                   </div>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" className="h-8 w-8 p-0">
+                      <Button variant="ghost" className="h-8 w-8 p-0 opacity-0 group-hover:opacity-100 transition-opacity focus:opacity-100">
                         <span className="sr-only">Open menu</span>
                         <MoreVertical className="h-4 w-4" />
                       </Button>
@@ -85,13 +86,16 @@ export default function QuartersPage() {
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </CardHeader>
-                <CardContent className="flex-1">
-                  <div className="text-sm text-muted-foreground">
-                    <span className="font-medium text-foreground">{quarterObjectives.length}</span> Objectives planned
+                <CardContent className="flex-1 pt-4">
+                  <div className="flex items-center gap-2 text-sm">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary font-bold">
+                      {quarterObjectives.length}
+                    </div>
+                    <span className="text-muted-foreground font-medium">Objectives planned</span>
                   </div>
                 </CardContent>
-                <CardFooter>
-                  <Button asChild variant="secondary" className="w-full">
+                <CardFooter className="bg-muted/10 pt-4">
+                  <Button asChild variant="outline" className="w-full bg-background group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
                     <Link href={`/quarters/${quarter.id}`}>
                       View Details <ChevronRight className="ml-2 h-4 w-4" />
                     </Link>
