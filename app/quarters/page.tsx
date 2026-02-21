@@ -1,6 +1,7 @@
 "use client"
 
-import { CalendarDays, ChevronRight, MoreVertical, Trash, ArrowRight } from "lucide-react"
+import { useState } from "react"
+import { CalendarDays, ChevronDown, ChevronRight, MoreVertical, Trash, ArrowRight } from "lucide-react"
 import Link from "next/link"
 
 import { Button } from "@/components/ui/button"
@@ -17,6 +18,7 @@ import { cn } from "@/lib/utils"
 
 export default function QuartersPage() {
   const { deleteQuarter } = useData()
+  const [expandedQuarters, setExpandedQuarters] = useState<Record<string, boolean>>({})
   
   const quarters = useSupabaseQuery({
     queryFn: async () => {
@@ -116,14 +118,46 @@ export default function QuartersPage() {
                   </DropdownMenu>
                 </CardHeader>
                 <CardContent className="flex-1 pt-2">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary font-bold text-sm">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      setExpandedQuarters(prev => ({ ...prev, [quarter.id]: !prev[quarter.id] }))
+                    }}
+                    className="flex w-full items-center gap-3 rounded-xl p-1.5 -m-1.5 transition-colors hover:bg-accent/50"
+                    disabled={quarterObjectives.length === 0}
+                  >
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary font-bold text-sm shrink-0">
                       {quarterObjectives.length}
                     </div>
-                    <span className="text-sm text-muted-foreground font-medium">
+                    <span className="text-sm text-muted-foreground font-medium flex-1 text-left">
                       {quarterObjectives.length === 1 ? 'Objective' : 'Objectives'} planned
                     </span>
-                  </div>
+                    {quarterObjectives.length > 0 && (
+                      <ChevronDown className={cn(
+                        "h-4 w-4 text-muted-foreground transition-transform duration-200",
+                        expandedQuarters[quarter.id] && "rotate-180"
+                      )} />
+                    )}
+                  </button>
+                  {expandedQuarters[quarter.id] && quarterObjectives.length > 0 && (
+                    <div className="mt-3 space-y-1.5 pl-1">
+                      {quarterObjectives.map((obj) => (
+                        <div
+                          key={obj.id}
+                          className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm bg-muted/50"
+                        >
+                          <div className={cn(
+                            "h-2 w-2 rounded-full shrink-0",
+                            obj.status === 'on_track' && "bg-emerald-500",
+                            obj.status === 'at_risk' && "bg-amber-500",
+                            obj.status === 'off_track' && "bg-red-500",
+                          )} />
+                          <span className="truncate text-foreground/80">{obj.title}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </CardContent>
                 <CardFooter className="pt-4 border-t border-border/30">
                   <Button asChild variant="ghost" className="w-full justify-between rounded-xl hover:bg-primary/5 hover:text-primary transition-colors">

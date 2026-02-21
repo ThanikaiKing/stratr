@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { Menu, Target, Sparkles, LogOut } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -29,10 +30,11 @@ export function Header() {
   const pathname = usePathname()
   const { user, signOut } = useAuth()
   const pageTitle = getPageTitle(pathname)
+  const [drawerOpen, setDrawerOpen] = useState(false)
 
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border/40 bg-background/70 backdrop-blur-xl px-4 sm:px-6">
-      <Sheet>
+      <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
         <SheetTrigger asChild>
           <Button
             variant="ghost"
@@ -62,6 +64,7 @@ export function Header() {
                 <Link
                   key={item.name}
                   href={item.href}
+                  onClick={() => setDrawerOpen(false)}
                   className={cn(
                     "group relative flex items-center gap-3 rounded-xl px-3 py-3 transition-all duration-200",
                     isActive
