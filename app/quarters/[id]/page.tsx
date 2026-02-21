@@ -1,7 +1,7 @@
 "use client"
 
 import { useParams, useRouter } from "next/navigation"
-import { ChevronLeft, MoreVertical, Trash, Target, ArrowLeft, ArrowRightLeft, GripVertical, CalendarDays } from "lucide-react"
+import { ChevronLeft, MoreVertical, Trash, Target, ArrowLeft, ArrowRightLeft, GripVertical, CalendarDays, Pencil } from "lucide-react"
 import Link from "next/link"
 import React, { useState, useCallback } from "react"
 import { format } from "date-fns"
@@ -44,9 +44,13 @@ import { getStatusColor, getStatusLabel, getNextStatus, calculateKrProgress, cal
 import type { ActionItem, Objective, KeyResult, Quarter, Status } from "@/lib/data/types"
 
 import { CreateObjectiveDialog } from "@/components/objectives/create-objective-dialog"
+import { EditObjectiveDialog } from "@/components/objectives/edit-objective-dialog"
 import { MoveObjectiveDialog } from "@/components/objectives/move-objective-dialog"
 import { CreateKeyResultDialog } from "@/components/key-results/create-kr-dialog"
+import { EditKeyResultDialog } from "@/components/key-results/edit-kr-dialog"
 import { CreateActionItemDialog } from "@/components/action-items/create-task-dialog"
+import { EditTaskDialog } from "@/components/action-items/edit-task-dialog"
+import { EditQuarterDialog } from "@/components/quarters/edit-quarter-dialog"
 
 export default function QuarterDetailPage() {
   const params = useParams<{ id: string }>()
@@ -58,6 +62,10 @@ export default function QuarterDetailPage() {
     updateObjectiveOrders, updateKeyResultOrders,
   } = dataService
   
+  const [editQuarterOpen, setEditQuarterOpen] = useState(false)
+  const [editObjective, setEditObjective] = useState<Objective | null>(null)
+  const [editKeyResult, setEditKeyResult] = useState<KeyResult | null>(null)
+  const [editTask, setEditTask] = useState<ActionItem | null>(null)
   const [moveDialogOpen, setMoveDialogOpen] = useState(false)
   const [moveObjectiveId, setMoveObjectiveId] = useState<string | null>(null)
   const [moveObjectiveTitle, setMoveObjectiveTitle] = useState("")
@@ -242,6 +250,10 @@ export default function QuarterDetailPage() {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={() => setEditQuarterOpen(true)}>
+                    <Pencil className="mr-2 h-4 w-4" /> Edit Quarter
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={handleDeleteQuarter} className="text-destructive">
                     <Trash className="mr-2 h-4 w-4" /> Delete Quarter
                   </DropdownMenuItem>
@@ -304,6 +316,39 @@ export default function QuarterDetailPage() {
             setMoveObjectiveTitle(obj.title)
             setMoveDialogOpen(true)
           }}
+          onEditObjective={setEditObjective}
+          onEditKeyResult={setEditKeyResult}
+          onEditTask={setEditTask}
+        />
+      )}
+
+      <EditQuarterDialog
+        open={editQuarterOpen}
+        onOpenChange={setEditQuarterOpen}
+        quarter={quarter}
+      />
+
+      {editObjective && (
+        <EditObjectiveDialog
+          open={!!editObjective}
+          onOpenChange={(open) => { if (!open) setEditObjective(null) }}
+          objective={editObjective}
+        />
+      )}
+
+      {editKeyResult && (
+        <EditKeyResultDialog
+          open={!!editKeyResult}
+          onOpenChange={(open) => { if (!open) setEditKeyResult(null) }}
+          keyResult={editKeyResult}
+        />
+      )}
+
+      {editTask && (
+        <EditTaskDialog
+          open={!!editTask}
+          onOpenChange={(open) => { if (!open) setEditTask(null) }}
+          task={editTask}
         />
       )}
 
@@ -336,6 +381,7 @@ function SortableObjectiveList({
   onDeleteObjective, onDeleteKeyResult, onDeleteActionItem,
   onToggleActionItem, onReorderActionItems, onReorderObjectives,
   onReorderKeyResults, onStatusToggle, onMoveObjective,
+  onEditObjective, onEditKeyResult, onEditTask,
 }: {
   objectives: Objective[]
   keyResults: KeyResult[]
@@ -352,6 +398,9 @@ function SortableObjectiveList({
   onReorderKeyResults: (krs: KeyResult[]) => Promise<void>
   onStatusToggle: (obj: Objective) => void
   onMoveObjective: (obj: Objective) => void
+  onEditObjective: (obj: Objective) => void
+  onEditKeyResult: (kr: KeyResult) => void
+  onEditTask: (task: ActionItem) => void
 }) {
   const [localObjectives, setLocalObjectives] = useState<Objective[] | null>(null)
   const displayObjectives = localObjectives ?? objectives
@@ -390,6 +439,9 @@ function SortableObjectiveList({
               onReorderKeyResults={onReorderKeyResults}
               onStatusToggle={onStatusToggle}
               onMoveObjective={onMoveObjective}
+              onEditObjective={onEditObjective}
+              onEditKeyResult={onEditKeyResult}
+              onEditTask={onEditTask}
             />
           ))}
         </div>
@@ -404,7 +456,7 @@ function SortableObjectiveCard({
   objective, objIndex, keyResults, actionItems, sensors, quarter,
   onDeleteObjective, onDeleteKeyResult, onDeleteActionItem,
   onToggleActionItem, onReorderActionItems, onReorderKeyResults,
-  onStatusToggle, onMoveObjective,
+  onStatusToggle, onMoveObjective, onEditObjective, onEditKeyResult, onEditTask,
 }: {
   objective: Objective
   objIndex: number
@@ -420,6 +472,9 @@ function SortableObjectiveCard({
   onReorderKeyResults: (krs: KeyResult[]) => Promise<void>
   onStatusToggle: (obj: Objective) => void
   onMoveObjective: (obj: Objective) => void
+  onEditObjective: (obj: Objective) => void
+  onEditKeyResult: (kr: KeyResult) => void
+  onEditTask: (task: ActionItem) => void
 }) {
   const {
     attributes, listeners, setNodeRef, setActivatorNodeRef,
@@ -486,6 +541,9 @@ function SortableObjectiveCard({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => onEditObjective(objective)}>
+                  <Pencil className="mr-2 h-4 w-4" /> Edit Objective
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => onMoveObjective(objective)}>
                   <ArrowRightLeft className="mr-2 h-4 w-4" /> Move to Quarter
                 </DropdownMenuItem>
@@ -514,6 +572,8 @@ function SortableObjectiveCard({
           onToggleActionItem={onToggleActionItem}
           onReorderActionItems={onReorderActionItems}
           onReorderKeyResults={onReorderKeyResults}
+          onEditKeyResult={onEditKeyResult}
+          onEditTask={onEditTask}
         />
       </CardContent>
     </Card>
@@ -525,7 +585,7 @@ function SortableObjectiveCard({
 function SortableKeyResultList({
   keyResults, actionItems, objectiveId, sensors,
   onDeleteKeyResult, onDeleteActionItem, onToggleActionItem,
-  onReorderActionItems, onReorderKeyResults,
+  onReorderActionItems, onReorderKeyResults, onEditKeyResult, onEditTask,
 }: {
   keyResults: KeyResult[]
   actionItems: ActionItem[]
@@ -536,6 +596,8 @@ function SortableKeyResultList({
   onToggleActionItem: (id: string, checked: boolean) => void
   onReorderActionItems: (tasks: ActionItem[]) => Promise<void>
   onReorderKeyResults: (krs: KeyResult[]) => Promise<void>
+  onEditKeyResult: (kr: KeyResult) => void
+  onEditTask: (task: ActionItem) => void
 }) {
   const [localKrs, setLocalKrs] = useState<KeyResult[] | null>(null)
   const displayKrs = localKrs ?? keyResults
@@ -582,6 +644,8 @@ function SortableKeyResultList({
               onDeleteActionItem={onDeleteActionItem}
               onToggleActionItem={onToggleActionItem}
               onReorderActionItems={onReorderActionItems}
+              onEditKeyResult={onEditKeyResult}
+              onEditTask={onEditTask}
             />
           ))}
         </SortableContext>
@@ -598,6 +662,7 @@ function SortableKeyResultList({
 function SortableKeyResultCard({
   kr, actionItems, sensors,
   onDeleteKeyResult, onDeleteActionItem, onToggleActionItem, onReorderActionItems,
+  onEditKeyResult, onEditTask,
 }: {
   kr: KeyResult
   actionItems: ActionItem[]
@@ -606,6 +671,8 @@ function SortableKeyResultCard({
   onDeleteActionItem: (id: string) => Promise<void>
   onToggleActionItem: (id: string, checked: boolean) => void
   onReorderActionItems: (tasks: ActionItem[]) => Promise<void>
+  onEditKeyResult: (kr: KeyResult) => void
+  onEditTask: (task: ActionItem) => void
 }) {
   const {
     attributes, listeners, setNodeRef, setActivatorNodeRef,
@@ -672,6 +739,10 @@ function SortableKeyResultCard({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => onEditKeyResult(kr)}>
+                <Pencil className="mr-2 h-4 w-4" /> Edit Key Result
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
               <DropdownMenuItem
                 className="text-destructive"
                 onClick={() => onDeleteKeyResult(kr)}
@@ -690,6 +761,7 @@ function SortableKeyResultCard({
         onToggle={onToggleActionItem}
         onDelete={onDeleteActionItem}
         onReorder={onReorderActionItems}
+        onEdit={onEditTask}
       />
     </div>
   )
@@ -698,11 +770,12 @@ function SortableKeyResultCard({
 // --- Sortable Task Item ---
 
 function SortableTaskItem({
-  task, onToggle, onDelete,
+  task, onToggle, onDelete, onEdit,
 }: {
   task: ActionItem
   onToggle: (id: string, checked: boolean) => void
   onDelete: (id: string) => Promise<void>
+  onEdit: (task: ActionItem) => void
 }) {
   const {
     attributes, listeners, setNodeRef, setActivatorNodeRef,
@@ -741,7 +814,11 @@ function SortableTaskItem({
           onCheckedChange={(checked) => onToggle(task.id, checked === true)}
           className="h-4 w-4 rounded-[5px] shrink-0"
         />
-        <div className="min-w-0 flex-1">
+        <button
+          type="button"
+          onClick={() => onEdit(task)}
+          className="min-w-0 flex-1 text-left cursor-pointer hover:underline decoration-muted-foreground/30 underline-offset-2"
+        >
           <span className={cn(
             "text-sm transition-all truncate block",
             task.completed ? "line-through text-muted-foreground" : "text-foreground/80"
@@ -758,16 +835,26 @@ function SortableTaskItem({
               {isOverdue && " (overdue)"}
             </span>
           )}
-        </div>
+        </button>
       </div>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-6 w-6 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity rounded-md"
-        onClick={() => onDelete(task.id)}
-      >
-        <Trash className="h-3 w-3 text-muted-foreground hover:text-destructive" />
-      </Button>
+      <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-6 w-6 rounded-md"
+          onClick={() => onEdit(task)}
+        >
+          <Pencil className="h-3 w-3 text-muted-foreground hover:text-foreground" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-6 w-6 rounded-md"
+          onClick={() => onDelete(task.id)}
+        >
+          <Trash className="h-3 w-3 text-muted-foreground hover:text-destructive" />
+        </Button>
+      </div>
     </div>
   )
 }
@@ -775,7 +862,7 @@ function SortableTaskItem({
 // --- Sortable Task List ---
 
 function SortableTaskList({
-  tasks, keyResultId, sensors, onToggle, onDelete, onReorder,
+  tasks, keyResultId, sensors, onToggle, onDelete, onReorder, onEdit,
 }: {
   tasks: ActionItem[]
   keyResultId: string
@@ -783,6 +870,7 @@ function SortableTaskList({
   onToggle: (id: string, checked: boolean) => void
   onDelete: (id: string) => Promise<void>
   onReorder: (tasks: ActionItem[]) => Promise<void>
+  onEdit: (task: ActionItem) => void
 }) {
   const [localTasks, setLocalTasks] = useState<ActionItem[] | null>(null)
   const displayTasks = localTasks ?? tasks
@@ -821,6 +909,7 @@ function SortableTaskList({
               task={task}
               onToggle={onToggle}
               onDelete={onDelete}
+              onEdit={onEdit}
             />
           ))}
         </SortableContext>

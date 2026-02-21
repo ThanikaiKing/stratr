@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { CalendarDays, ChevronDown, MoreVertical, Trash, ArrowRight } from "lucide-react"
+import { CalendarDays, ChevronDown, MoreVertical, Trash, ArrowRight, Pencil } from "lucide-react"
 import Link from "next/link"
 import { toast } from "sonner"
 
@@ -13,6 +13,9 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useDataQuery } from "@/lib/data/use-data-query"
 import { useData } from "@/lib/data/provider"
 import { CreateQuarterDialog } from "@/components/quarters/create-quarter-dialog"
+import { EditQuarterDialog } from "@/components/quarters/edit-quarter-dialog"
+import { DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
+import type { Quarter } from "@/lib/data/types"
 import { format } from "date-fns"
 import { cn } from "@/lib/utils"
 
@@ -20,6 +23,7 @@ export default function QuartersPage() {
   const dataService = useData()
   const { deleteQuarter } = dataService
   const [expandedQuarters, setExpandedQuarters] = useState<Record<string, boolean>>({})
+  const [editQuarter, setEditQuarter] = useState<Quarter | null>(null)
   const [confirmState, setConfirmState] = useState<{
     open: boolean; title: string; description: string; confirmLabel: string;
     onConfirm: () => Promise<void>;
@@ -106,6 +110,11 @@ export default function QuartersPage() {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => setEditQuarter(quarter)}>
+                        <Pencil className="mr-2 h-4 w-4" />
+                        Edit Quarter
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
                       <DropdownMenuItem 
                         className="text-destructive focus:text-destructive"
                         onClick={() => {
@@ -185,6 +194,14 @@ export default function QuartersPage() {
             )
           })}
         </div>
+      )}
+
+      {editQuarter && (
+        <EditQuarterDialog
+          open={!!editQuarter}
+          onOpenChange={(open) => { if (!open) setEditQuarter(null) }}
+          quarter={editQuarter}
+        />
       )}
 
       <ConfirmDialog
