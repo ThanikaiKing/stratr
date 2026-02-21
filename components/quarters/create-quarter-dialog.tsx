@@ -73,9 +73,9 @@ export function CreateQuarterDialog() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button>Plan New Quarter</Button>
+        <Button className="rounded-xl gap-2 shadow-sm">Plan New Quarter</Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="sm:max-w-[425px] rounded-2xl">
         <DialogHeader>
           <DialogTitle>Plan New Quarter</DialogTitle>
           <DialogDescription>
@@ -167,7 +167,7 @@ export function CreateQuarterDialog() {
               />
             </div>
             <DialogFooter>
-              <Button type="submit">Create Quarter</Button>
+              <Button type="submit" className="rounded-xl">Create Quarter</Button>
             </DialogFooter>
           </form>
         </Form>

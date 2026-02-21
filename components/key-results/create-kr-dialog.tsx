@@ -62,12 +62,12 @@ export function CreateKeyResultDialog({ objectiveId, nextSortOrder }: { objectiv
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
-          <Plus className="mr-2 h-4 w-4" />
+        <Button variant="outline" size="sm" className="rounded-xl gap-2 border-border/50">
+          <Plus className="h-4 w-4" />
           Add Key Result
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="rounded-2xl">
         <DialogHeader>
           <DialogTitle>Add Key Result</DialogTitle>
           <DialogDescription>
@@ -139,7 +139,7 @@ export function CreateKeyResultDialog({ objectiveId, nextSortOrder }: { objectiv
               />
             </div>
             <DialogFooter>
-              <Button type="submit">Create Key Result</Button>
+              <Button type="submit" className="rounded-xl">Create Key Result</Button>
             </DialogFooter>
           </form>
         </Form>

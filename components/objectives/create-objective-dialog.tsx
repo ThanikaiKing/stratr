@@ -63,12 +63,12 @@ export function CreateObjectiveDialog({ quarterId, nextSortOrder }: { quarterId:
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm">
-          <Plus className="mr-2 h-4 w-4" />
+        <Button size="sm" className="rounded-xl gap-2">
+          <Plus className="h-4 w-4" />
           Add Objective
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="rounded-2xl">
         <DialogHeader>
           <DialogTitle>Add Objective</DialogTitle>
           <DialogDescription>
@@ -104,7 +104,7 @@ export function CreateObjectiveDialog({ quarterId, nextSortOrder }: { quarterId:
               )}
             />
             <DialogFooter>
-              <Button type="submit">Create Objective</Button>
+              <Button type="submit" className="rounded-xl">Create Objective</Button>
             </DialogFooter>
           </form>
         </Form>

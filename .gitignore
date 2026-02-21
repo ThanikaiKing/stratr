@@ -36,6 +36,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+# lockfiles (using bun)
+package-lock.json
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

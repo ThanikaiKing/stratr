@@ -58,12 +58,12 @@ export function CreateActionItemDialog({ keyResultId, nextSortOrder }: { keyResu
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" className="h-8 text-xs">
-          <Plus className="mr-1 h-3 w-3" />
+        <Button variant="ghost" size="sm" className="h-8 text-xs rounded-lg gap-1.5 text-muted-foreground hover:text-primary">
+          <Plus className="h-3 w-3" />
           Add Task
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="rounded-2xl">
         <DialogHeader>
           <DialogTitle>Add Action Item</DialogTitle>
         </DialogHeader>
@@ -83,7 +83,7 @@ export function CreateActionItemDialog({ keyResultId, nextSortOrder }: { keyResu
               )}
             />
             <DialogFooter>
-              <Button type="submit">Add Task</Button>
+              <Button type="submit" className="rounded-xl">Add Task</Button>
             </DialogFooter>
           </form>
         </Form>
