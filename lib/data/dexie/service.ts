@@ -39,7 +39,7 @@ export class DexieDataService implements DataService {
   }
 
   async deleteQuarter(id: string): Promise<void> {
-    await db.transaction('rw', db.quarters, db.objectives, db.keyResults, db.milestones, db.actionItems, async () => {
+    await db.transaction('rw', [db.quarters, db.objectives, db.keyResults, db.milestones, db.actionItems], async () => {
       const objectives = await db.objectives.where('quarterId').equals(id).toArray();
       const objIds = objectives.map(o => o.id);
       
@@ -83,7 +83,7 @@ export class DexieDataService implements DataService {
   }
 
   async deleteObjective(id: string): Promise<void> {
-    await db.transaction('rw', db.objectives, db.keyResults, db.milestones, db.actionItems, async () => {
+    await db.transaction('rw', [db.objectives, db.keyResults, db.milestones, db.actionItems], async () => {
       const keyResults = await db.keyResults.where('objectiveId').equals(id).toArray();
       const krIds = keyResults.map(kr => kr.id);
       
@@ -123,7 +123,7 @@ export class DexieDataService implements DataService {
   }
 
   async deleteKeyResult(id: string): Promise<void> {
-    await db.transaction('rw', db.keyResults, db.milestones, db.actionItems, async () => {
+    await db.transaction('rw', [db.keyResults, db.milestones, db.actionItems], async () => {
       await db.actionItems.where('keyResultId').equals(id).delete();
       await db.milestones.where('keyResultId').equals(id).delete();
       await db.keyResults.delete(id);
@@ -227,7 +227,7 @@ export class DexieDataService implements DataService {
 
   async importData(jsonData: string): Promise<void> {
     const data = JSON.parse(jsonData);
-    await db.transaction('rw', db.quarters, db.objectives, db.keyResults, db.milestones, db.actionItems, async () => {
+    await db.transaction('rw', [db.quarters, db.objectives, db.keyResults, db.milestones, db.actionItems], async () => {
       await db.quarters.clear();
       await db.objectives.clear();
       await db.keyResults.clear();
