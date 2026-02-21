@@ -40,6 +40,7 @@ export interface DataService {
   // Reordering
   updateObjectiveOrders(updates: { id: string; sortOrder: number }[]): Promise<void>;
   updateKeyResultOrders(updates: { id: string; sortOrder: number }[]): Promise<void>;
+  updateActionItemOrders(updates: { id: string; sortOrder: number }[]): Promise<void>;
 
   // Import/Export
   exportData(): Promise<string>;

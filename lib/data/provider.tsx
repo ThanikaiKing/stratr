@@ -1,14 +1,21 @@
 'use client';
 
-import React, { createContext, useContext, ReactNode } from 'react';
+import React, { createContext, useContext, useMemo, ReactNode } from 'react';
 import { DataService } from './service';
 import { supabaseDataService } from './supabase/service';
+import { dexieDataService } from './dexie/service';
+import { isLocalDev } from '@/lib/utils';
 
 const DataContext = createContext<DataService | null>(null);
 
 export function DataProvider({ children }: { children: ReactNode }) {
+  const service = useMemo(
+    () => (isLocalDev() ? dexieDataService : supabaseDataService),
+    []
+  );
+
   return (
-    <DataContext.Provider value={supabaseDataService}>
+    <DataContext.Provider value={service}>
       {children}
     </DataContext.Provider>
   );

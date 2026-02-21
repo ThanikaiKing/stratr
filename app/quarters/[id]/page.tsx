@@ -1,10 +1,28 @@
 "use client"
 
 import { useParams, useRouter } from "next/navigation"
-import { ChevronLeft, MoreVertical, Trash, Target, ArrowLeft } from "lucide-react"
+import { ChevronLeft, MoreVertical, Trash, Target, ArrowLeft, ArrowRightLeft, GripVertical } from "lucide-react"
 import Link from "next/link"
-import React from "react"
+import React, { useState, useCallback } from "react"
 import { format } from "date-fns"
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core"
+import {
+  arrayMove,
+  SortableContext,
+  useSortable,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable"
+import { CSS } from "@dnd-kit/utilities"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -15,63 +33,78 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { supabase } from "@/lib/data/supabase/client"
-import { useSupabaseQuery } from "@/lib/data/supabase/use-supabase-query"
-import { rowToQuarter, rowToObjective, rowToKeyResult, rowToActionItem } from "@/lib/data/supabase/mapping"
+import { useDataQuery } from "@/lib/data/use-data-query"
 import { useData } from "@/lib/data/provider"
 import { getStatusColor, getStatusLabel, cn } from "@/lib/utils"
+import type { ActionItem, Quarter } from "@/lib/data/types"
 
 import { CreateObjectiveDialog } from "@/components/objectives/create-objective-dialog"
+import { MoveObjectiveDialog } from "@/components/objectives/move-objective-dialog"
 import { CreateKeyResultDialog } from "@/components/key-results/create-kr-dialog"
 import { CreateActionItemDialog } from "@/components/action-items/create-task-dialog"
 
 export default function QuarterDetailPage() {
   const params = useParams<{ id: string }>()
   const router = useRouter()
-  const { deleteQuarter, deleteObjective, deleteKeyResult, deleteActionItem, updateActionItem } = useData()
+  const dataService = useData()
+  const { deleteQuarter, deleteObjective, deleteKeyResult, deleteActionItem, updateActionItem, updateObjective, updateActionItemOrders } = dataService
   
-  const quarter = useSupabaseQuery({
+  const [moveDialogOpen, setMoveDialogOpen] = useState(false)
+  const [moveObjectiveId, setMoveObjectiveId] = useState<string | null>(null)
+  const [moveObjectiveTitle, setMoveObjectiveTitle] = useState("")
+
+  const sensors = useSensors(
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 200, tolerance: 5 },
+    }),
+    useSensor(PointerSensor, {
+      activationConstraint: { delay: 200, tolerance: 5 },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  )
+
+  const allQuarters = useDataQuery({
+    queryFn: () => dataService.getQuarters(),
+    tables: ['quarters'],
+    deps: [],
+  })
+
+  const quarter = useDataQuery({
     queryFn: async () => {
-      const { data, error } = await supabase.from('quarters').select('*').eq('id', params.id).maybeSingle();
-      if (error) throw error;
-      return data ? rowToQuarter(data) : null;
+      const q = await dataService.getQuarter(params.id);
+      return q ?? null;
     },
     tables: ['quarters'],
     deps: [params.id],
   })
 
-  const objectives = useSupabaseQuery({
-    queryFn: async () => {
-      const { data, error } = await supabase.from('objectives').select('*').eq('quarter_id', params.id).order('sort_order');
-      if (error) throw error;
-      return (data || []).map(rowToObjective);
-    },
+  const objectives = useDataQuery({
+    queryFn: () => dataService.getObjectives(params.id),
     tables: ['objectives'],
     deps: [params.id],
   })
 
-  const keyResults = useSupabaseQuery({
+  const keyResults = useDataQuery({
     queryFn: async () => {
       if (!objectives || objectives.length === 0) return [];
-      const objIds = objectives.map(o => o.id);
-      const { data, error } = await supabase.from('key_results').select('*').in('objective_id', objIds);
-      if (error) throw error;
-      return (data || []).map(rowToKeyResult);
+      const results = await Promise.all(objectives.map(o => dataService.getKeyResults(o.id)));
+      return results.flat();
     },
     tables: ['key_results'],
     deps: [objectives?.map(o => o.id).join(',')],
     enabled: !!objectives && objectives.length > 0,
   })
 
-  const actionItems = useSupabaseQuery({
+  const actionItems = useDataQuery({
     queryFn: async () => {
       if (!keyResults || keyResults.length === 0) return [];
-      const krIds = keyResults.map(kr => kr.id);
-      const { data, error } = await supabase.from('action_items').select('*').in('key_result_id', krIds);
-      if (error) throw error;
-      return (data || []).map(rowToActionItem);
+      const results = await Promise.all(keyResults.map(kr => dataService.getActionItems(kr.id)));
+      return results.flat();
     },
     tables: ['action_items'],
     deps: [keyResults?.map(kr => kr.id).join(',')],
@@ -104,6 +137,13 @@ export default function QuarterDetailPage() {
       await deleteQuarter(quarter.id)
       router.push('/quarters')
     }
+  }
+
+  const handleMoveObjective = async (targetQuarterId: string) => {
+    if (!moveObjectiveId) return
+    await updateObjective(moveObjectiveId, { quarterId: targetQuarterId })
+    setMoveObjectiveId(null)
+    setMoveObjectiveTitle("")
   }
 
   return (
@@ -205,6 +245,16 @@ export default function QuarterDetailPage() {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setMoveObjectiveId(objective.id)
+                              setMoveObjectiveTitle(objective.title)
+                              setMoveDialogOpen(true)
+                            }}
+                          >
+                            <ArrowRightLeft className="mr-2 h-4 w-4" /> Move to Quarter
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
                           <DropdownMenuItem 
                             className="text-destructive"
                             onClick={() => {
@@ -290,41 +340,22 @@ export default function QuarterDetailPage() {
                               </div>
 
                               {/* Action Items */}
-                              <div className="mt-4 pl-3 sm:pl-4 ml-1 sm:ml-2 border-l-2 border-primary/15 space-y-1">
-                                {tasks.map(task => (
-                                  <div key={task.id} className="flex items-center justify-between group py-1.5 px-2 -mx-2 rounded-lg hover:bg-muted/40 transition-colors">
-                                    <div className="flex items-center gap-3 min-w-0">
-                                      <Checkbox 
-                                        checked={task.completed} 
-                                        onCheckedChange={(checked) => {
-                                          updateActionItem(task.id, { 
-                                            completed: checked === true,
-                                            completedAt: checked === true ? new Date() : undefined
-                                          })
-                                        }}
-                                        className="h-4 w-4 rounded-[5px] shrink-0"
-                                      />
-                                      <span className={cn(
-                                        "text-sm transition-all truncate",
-                                        task.completed ? "line-through text-muted-foreground" : "text-foreground/80"
-                                      )}>
-                                        {task.title}
-                                      </span>
-                                    </div>
-                                    <Button 
-                                      variant="ghost" 
-                                      size="icon" 
-                                      className="h-6 w-6 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity rounded-md"
-                                      onClick={() => deleteActionItem(task.id)}
-                                    >
-                                      <Trash className="h-3 w-3 text-muted-foreground hover:text-destructive" />
-                                    </Button>
-                                  </div>
-                                ))}
-                                <div className="pt-1">
-                                  <CreateActionItemDialog keyResultId={kr.id} nextSortOrder={tasks.length} />
-                                </div>
-                              </div>
+                              <SortableTaskList
+                                tasks={tasks}
+                                keyResultId={kr.id}
+                                sensors={sensors}
+                                onToggle={(taskId, checked) => {
+                                  updateActionItem(taskId, {
+                                    completed: checked,
+                                    completedAt: checked ? new Date() : undefined,
+                                  })
+                                }}
+                                onDelete={deleteActionItem}
+                                onReorder={async (reordered) => {
+                                  const updates = reordered.map((t, i) => ({ id: t.id, sortOrder: i }))
+                                  await updateActionItemOrders(updates)
+                                }}
+                              />
                             </div>
                           )
                         })}
@@ -340,6 +371,146 @@ export default function QuarterDetailPage() {
           })}
         </div>
       )}
+
+      <MoveObjectiveDialog
+        open={moveDialogOpen}
+        onOpenChange={setMoveDialogOpen}
+        objectiveTitle={moveObjectiveTitle}
+        currentQuarterId={params.id}
+        quarters={allQuarters || []}
+        onMove={handleMoveObjective}
+      />
+    </div>
+  )
+}
+
+function SortableTaskItem({
+  task,
+  onToggle,
+  onDelete,
+}: {
+  task: ActionItem
+  onToggle: (id: string, checked: boolean) => void
+  onDelete: (id: string) => void
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: task.id })
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    zIndex: isDragging ? 50 : undefined,
+  }
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={cn(
+        "flex items-center justify-between group py-1.5 px-2 -mx-2 rounded-lg hover:bg-muted/40 transition-colors",
+        isDragging && "bg-muted/60 shadow-sm ring-1 ring-border/50 opacity-90"
+      )}
+    >
+      <div className="flex items-center gap-2 min-w-0">
+        <button
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
+          className="touch-none p-0.5 -ml-1 rounded opacity-0 group-hover:opacity-60 hover:!opacity-100 focus-visible:opacity-100 transition-opacity cursor-grab active:cursor-grabbing shrink-0"
+          tabIndex={-1}
+        >
+          <GripVertical className="h-3.5 w-3.5 text-muted-foreground" />
+        </button>
+        <Checkbox
+          checked={task.completed}
+          onCheckedChange={(checked) => onToggle(task.id, checked === true)}
+          className="h-4 w-4 rounded-[5px] shrink-0"
+        />
+        <span className={cn(
+          "text-sm transition-all truncate",
+          task.completed ? "line-through text-muted-foreground" : "text-foreground/80"
+        )}>
+          {task.title}
+        </span>
+      </div>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="h-6 w-6 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity rounded-md"
+        onClick={() => onDelete(task.id)}
+      >
+        <Trash className="h-3 w-3 text-muted-foreground hover:text-destructive" />
+      </Button>
+    </div>
+  )
+}
+
+function SortableTaskList({
+  tasks,
+  keyResultId,
+  sensors,
+  onToggle,
+  onDelete,
+  onReorder,
+}: {
+  tasks: ActionItem[]
+  keyResultId: string
+  sensors: ReturnType<typeof useSensors>
+  onToggle: (id: string, checked: boolean) => void
+  onDelete: (id: string) => void
+  onReorder: (tasks: ActionItem[]) => Promise<void>
+}) {
+  const [localTasks, setLocalTasks] = useState<ActionItem[] | null>(null)
+  const displayTasks = localTasks ?? tasks
+
+  React.useEffect(() => {
+    setLocalTasks(null)
+  }, [tasks])
+
+  const handleDragEnd = useCallback(async (event: DragEndEvent) => {
+    const { active, over } = event
+    if (!over || active.id === over.id) return
+
+    const oldIndex = displayTasks.findIndex(t => t.id === active.id)
+    const newIndex = displayTasks.findIndex(t => t.id === over.id)
+    if (oldIndex === -1 || newIndex === -1) return
+
+    const reordered = arrayMove(displayTasks, oldIndex, newIndex)
+    setLocalTasks(reordered)
+    await onReorder(reordered)
+  }, [displayTasks, onReorder])
+
+  return (
+    <div className="mt-4 pl-3 sm:pl-4 ml-1 sm:ml-2 border-l-2 border-primary/15 space-y-1">
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragEnd={handleDragEnd}
+      >
+        <SortableContext
+          items={displayTasks.map(t => t.id)}
+          strategy={verticalListSortingStrategy}
+        >
+          {displayTasks.map(task => (
+            <SortableTaskItem
+              key={task.id}
+              task={task}
+              onToggle={onToggle}
+              onDelete={onDelete}
+            />
+          ))}
+        </SortableContext>
+      </DndContext>
+      <div className="pt-1">
+        <CreateActionItemDialog keyResultId={keyResultId} nextSortOrder={displayTasks.length} />
+      </div>
     </div>
   )
 }

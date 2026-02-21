@@ -288,6 +288,15 @@ export class SupabaseDataService implements DataService {
     if (err?.error) throw err.error;
   }
 
+  async updateActionItemOrders(updates: { id: string; sortOrder: number }[]): Promise<void> {
+    const promises = updates.map(u =>
+      supabase.from('action_items').update({ sort_order: u.sortOrder, updated_at: new Date().toISOString() }).eq('id', u.id)
+    );
+    const results = await Promise.all(promises);
+    const err = results.find(r => r.error);
+    if (err?.error) throw err.error;
+  }
+
   // --- Import/Export ---
 
   async exportData(): Promise<string> {

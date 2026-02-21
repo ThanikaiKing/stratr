@@ -9,9 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Skeleton } from "@/components/ui/skeleton"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { supabase } from "@/lib/data/supabase/client"
-import { useSupabaseQuery } from "@/lib/data/supabase/use-supabase-query"
-import { rowToQuarter, rowToObjective, rowToKeyResult, rowToActionItem } from "@/lib/data/supabase/mapping"
+import { useDataQuery } from "@/lib/data/use-data-query"
 import { useData } from "@/lib/data/provider"
 import { getCurrentQuarterInfo, getStatusColor, getStatusLabel, cn } from "@/lib/utils"
 import { Progress } from "@/components/ui/progress"
@@ -25,18 +23,15 @@ const statCards = [
 
 export default function Dashboard() {
   const router = useRouter()
-  const { updateActionItem } = useData()
+  const dataService = useData()
+  const { updateActionItem } = dataService
   const currentInfo = getCurrentQuarterInfo()
 
   const [selectedYear, setSelectedYear] = useState<number>(currentInfo.year)
   const [selectedQuarterNum, setSelectedQuarterNum] = useState<number>(currentInfo.quarter)
 
-  const allQuarters = useSupabaseQuery({
-    queryFn: async () => {
-      const { data, error } = await supabase.from('quarters').select('*').order('year', { ascending: false }).order('quarter', { ascending: false });
-      if (error) throw error;
-      return (data || []).map(rowToQuarter);
-    },
+  const allQuarters = useDataQuery({
+    queryFn: () => dataService.getQuarters(),
     tables: ['quarters'],
   })
 
@@ -54,48 +49,38 @@ export default function Dashboard() {
     return { availableYears: years, availableQuartersForYear: quartersForYear }
   }, [allQuarters, selectedYear])
 
-  const selectedQuarter = useSupabaseQuery({
+  const selectedQuarter = useDataQuery({
     queryFn: async () => {
-      const { data, error } = await supabase.from('quarters').select('*').eq('year', selectedYear).eq('quarter', selectedQuarterNum).maybeSingle();
-      if (error) throw error;
-      return data ? rowToQuarter(data) : null;
+      const quarters = await dataService.getQuarters();
+      return quarters.find(q => q.year === selectedYear && q.quarter === selectedQuarterNum) ?? null;
     },
     tables: ['quarters'],
     deps: [selectedYear, selectedQuarterNum],
   })
 
-  const objectives = useSupabaseQuery({
-    queryFn: async () => {
-      if (!selectedQuarter) return [];
-      const { data, error } = await supabase.from('objectives').select('*').eq('quarter_id', selectedQuarter.id).order('sort_order');
-      if (error) throw error;
-      return (data || []).map(rowToObjective);
-    },
+  const objectives = useDataQuery({
+    queryFn: () => selectedQuarter ? dataService.getObjectives(selectedQuarter.id) : Promise.resolve([]),
     tables: ['objectives'],
     deps: [selectedQuarter?.id],
     enabled: !!selectedQuarter,
   })
 
-  const keyResults = useSupabaseQuery({
+  const keyResults = useDataQuery({
     queryFn: async () => {
       if (!objectives || objectives.length === 0) return [];
-      const objIds = objectives.map(o => o.id);
-      const { data, error } = await supabase.from('key_results').select('*').in('objective_id', objIds);
-      if (error) throw error;
-      return (data || []).map(rowToKeyResult);
+      const results = await Promise.all(objectives.map(o => dataService.getKeyResults(o.id)));
+      return results.flat();
     },
     tables: ['key_results'],
     deps: [objectives?.map(o => o.id).join(',')],
     enabled: !!objectives && objectives.length > 0,
   })
 
-  const allActionItems = useSupabaseQuery({
+  const allActionItems = useDataQuery({
     queryFn: async () => {
       if (!keyResults || keyResults.length === 0) return [];
-      const krIds = keyResults.map(kr => kr.id);
-      const { data, error } = await supabase.from('action_items').select('*').in('key_result_id', krIds);
-      if (error) throw error;
-      return (data || []).map(rowToActionItem);
+      const results = await Promise.all(keyResults.map(kr => dataService.getActionItems(kr.id)));
+      return results.flat();
     },
     tables: ['action_items'],
     deps: [keyResults?.map(kr => kr.id).join(',')],

@@ -213,6 +213,14 @@ export class DexieDataService implements DataService {
     });
   }
 
+  async updateActionItemOrders(updates: { id: string; sortOrder: number }[]): Promise<void> {
+    await db.transaction('rw', db.actionItems, async () => {
+      for (const update of updates) {
+        await db.actionItems.update(update.id, { sortOrder: update.sortOrder });
+      }
+    });
+  }
+
   // Import/Export
   async exportData(): Promise<string> {
     const data = {

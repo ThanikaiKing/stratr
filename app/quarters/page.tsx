@@ -8,34 +8,31 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
-import { supabase } from "@/lib/data/supabase/client"
-import { useSupabaseQuery } from "@/lib/data/supabase/use-supabase-query"
-import { rowToQuarter, rowToObjective } from "@/lib/data/supabase/mapping"
+import { useDataQuery } from "@/lib/data/use-data-query"
 import { useData } from "@/lib/data/provider"
 import { CreateQuarterDialog } from "@/components/quarters/create-quarter-dialog"
 import { format } from "date-fns"
 import { cn } from "@/lib/utils"
 
 export default function QuartersPage() {
-  const { deleteQuarter } = useData()
+  const dataService = useData()
+  const { deleteQuarter } = dataService
   const [expandedQuarters, setExpandedQuarters] = useState<Record<string, boolean>>({})
   
-  const quarters = useSupabaseQuery({
-    queryFn: async () => {
-      const { data, error } = await supabase.from('quarters').select('*').order('year', { ascending: false }).order('quarter', { ascending: false });
-      if (error) throw error;
-      return (data || []).map(rowToQuarter);
-    },
+  const quarters = useDataQuery({
+    queryFn: () => dataService.getQuarters(),
     tables: ['quarters'],
   })
 
-  const allObjectives = useSupabaseQuery({
+  const allObjectives = useDataQuery({
     queryFn: async () => {
-      const { data, error } = await supabase.from('objectives').select('*');
-      if (error) throw error;
-      return (data || []).map(rowToObjective);
+      if (!quarters || quarters.length === 0) return [];
+      const results = await Promise.all(quarters.map(q => dataService.getObjectives(q.id)));
+      return results.flat();
     },
     tables: ['objectives'],
+    deps: [quarters?.map(q => q.id).join(',')],
+    enabled: !!quarters && quarters.length > 0,
   })
 
   if (quarters === undefined) {
