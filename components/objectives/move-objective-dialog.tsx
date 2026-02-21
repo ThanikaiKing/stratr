@@ -2,6 +2,7 @@
 
 import React, { useState } from "react"
 import { ArrowRightLeft } from "lucide-react"
+import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -50,6 +51,9 @@ export function MoveObjectiveDialog({
       await onMove(targetQuarterId)
       onOpenChange(false)
       setTargetQuarterId("")
+      toast.success("Objective moved")
+    } catch {
+      toast.error("Failed to move objective")
     } finally {
       setIsMoving(false)
     }

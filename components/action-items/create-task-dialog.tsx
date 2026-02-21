@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { Plus } from "lucide-react"
+import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -24,6 +25,7 @@ import {
   FormMessage,
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
+import { DatePicker } from "@/components/ui/date-picker"
 import { useData } from "@/lib/data/provider"
 import { actionItemSchema } from "@/lib/data/schema"
 
@@ -46,12 +48,16 @@ export function CreateActionItemDialog({ keyResultId, nextSortOrder }: { keyResu
       await createActionItem(values)
       setOpen(false)
       form.reset({
-        ...form.getValues(),
+        keyResultId,
         title: "",
+        completed: false,
+        dueDate: undefined,
         sortOrder: nextSortOrder + 1,
       })
+      toast.success("Task added")
     } catch (error) {
       console.error("Failed to create action item:", error)
+      toast.error("Failed to create task")
     }
   }
 
@@ -77,6 +83,23 @@ export function CreateActionItemDialog({ keyResultId, nextSortOrder }: { keyResu
                   <FormLabel>Task Description</FormLabel>
                   <FormControl>
                     <Input placeholder="What needs to be done?" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="dueDate"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Due Date (Optional)</FormLabel>
+                  <FormControl>
+                    <DatePicker
+                      value={field.value}
+                      onChange={field.onChange}
+                      placeholder="No due date"
+                    />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

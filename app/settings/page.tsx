@@ -3,11 +3,13 @@
 import React, { useRef, useState } from "react"
 import { useTheme } from "next-themes"
 import { Download, Upload, Moon, Sun, Monitor, Shield, Palette, Database, Loader2 } from "lucide-react"
+import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useData } from "@/lib/data/provider"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
@@ -26,9 +28,8 @@ export default function SettingsPage() {
   
   const [isExporting, setIsExporting] = useState(false)
   const [isImporting, setIsImporting] = useState(false)
-  const [importMessage, setImportMessage] = useState("")
   const [isMigrating, setIsMigrating] = useState(false)
-  const [migrateMessage, setMigrateMessage] = useState("")
+  const [migrateConfirmOpen, setMigrateConfirmOpen] = useState(false)
 
   const handleExport = async () => {
     try {
@@ -46,8 +47,10 @@ export default function SettingsPage() {
       
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
+      toast.success("Data exported successfully")
     } catch (error) {
       console.error("Export failed:", error)
+      toast.error("Failed to export data")
     } finally {
       setIsExporting(false)
     }
@@ -59,39 +62,32 @@ export default function SettingsPage() {
 
     try {
       setIsImporting(true)
-      setImportMessage("Reading file...")
       
       const reader = new FileReader()
       reader.onload = async (e) => {
         try {
           const contents = e.target?.result as string
-          setImportMessage("Importing data...")
           await importData(contents)
-          setImportMessage("Data imported successfully! The page will refresh.")
-          
-          setTimeout(() => {
-            window.location.reload()
-          }, 1500)
+          toast.success("Data imported successfully! Refreshing...")
+          setTimeout(() => { window.location.reload() }, 1500)
         } catch (error) {
           console.error("Failed to parse or import data:", error)
-          setImportMessage("Failed to import data. Please ensure the file is a valid backup.")
+          toast.error("Failed to import data. Ensure the file is a valid backup.")
+        } finally {
+          setIsImporting(false)
         }
       }
       reader.readAsText(file)
     } catch (error) {
       console.error("Import failed:", error)
-      setImportMessage("An unexpected error occurred during import.")
-    } finally {
+      toast.error("An unexpected error occurred during import")
       setIsImporting(false)
     }
   }
 
   const handleMigrateFromLocal = async () => {
-    if (!confirm("This will read your local browser data (IndexedDB) and upload it to the cloud. Existing cloud data will be replaced. Continue?")) return
-
     try {
       setIsMigrating(true)
-      setMigrateMessage("Reading local data...")
 
       const dexieService = new DexieDataService()
       const localJson = await dexieService.exportData()
@@ -100,16 +96,15 @@ export default function SettingsPage() {
       const totalItems = (localData.quarters?.length || 0) + (localData.objectives?.length || 0) + (localData.keyResults?.length || 0) + (localData.milestones?.length || 0) + (localData.actionItems?.length || 0)
 
       if (totalItems === 0) {
-        setMigrateMessage("No local data found to migrate.")
+        toast.info("No local data found to migrate")
         return
       }
 
-      setMigrateMessage(`Found ${totalItems} items. Uploading to cloud...`)
       await importData(localJson)
-      setMigrateMessage(`Successfully migrated ${totalItems} items to the cloud!`)
+      toast.success(`Successfully migrated ${totalItems} items to the cloud!`)
     } catch (error) {
       console.error("Migration failed:", error)
-      setMigrateMessage("Migration failed. Check the console for details.")
+      toast.error("Migration failed. Check the console for details.")
     } finally {
       setIsMigrating(false)
     }
@@ -203,21 +198,9 @@ export default function SettingsPage() {
               <p className="text-sm text-muted-foreground leading-relaxed">
                 If you previously used this app with local storage, migrate your data to the cloud so it syncs across all your devices.
               </p>
-              {migrateMessage && (
-                <div className={cn(
-                  "p-3 text-sm rounded-xl mt-4",
-                  migrateMessage.includes("Successfully")
-                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20"
-                    : migrateMessage.includes("failed") || migrateMessage.includes("No local")
-                      ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20"
-                      : "bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/20"
-                )}>
-                  {migrateMessage}
-                </div>
-              )}
             </CardContent>
             <CardFooter>
-              <Button onClick={handleMigrateFromLocal} disabled={isMigrating} className="rounded-xl gap-2 w-full sm:w-auto">
+              <Button onClick={() => setMigrateConfirmOpen(true)} disabled={isMigrating} className="rounded-xl gap-2 w-full sm:w-auto">
                 {isMigrating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Database className="h-4 w-4" />}
                 {isMigrating ? "Migrating..." : "Migrate to Cloud"}
               </Button>
@@ -268,7 +251,7 @@ export default function SettingsPage() {
               </div>
             </CardHeader>
             <CardContent>
-              <div className="rounded-xl bg-destructive/5 border border-destructive/10 p-3 mb-4">
+              <div className="rounded-xl bg-destructive/5 border border-destructive/10 p-3">
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   <strong className="text-foreground">Warning:</strong> Importing will overwrite your current cloud data. Make sure to export first if you want to keep it.
                 </p>
@@ -281,19 +264,6 @@ export default function SettingsPage() {
                 ref={fileInputRef}
                 onChange={handleImport}
               />
-              
-              {importMessage && (
-                <div className={cn(
-                  "p-3 text-sm rounded-xl mb-4",
-                  importMessage.includes("success") 
-                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20" 
-                    : importMessage.includes("error") || importMessage.includes("Failed")
-                      ? "bg-red-500/10 text-red-700 dark:text-red-400 border border-red-500/20"
-                      : "bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/20"
-                )}>
-                  {importMessage}
-                </div>
-              )}
             </CardContent>
             <CardFooter>
               <Button 
@@ -309,6 +279,16 @@ export default function SettingsPage() {
           </Card>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={migrateConfirmOpen}
+        onOpenChange={setMigrateConfirmOpen}
+        title="Migrate Local Data"
+        description="This will read your local browser data (IndexedDB) and upload it to the cloud. Existing cloud data will be replaced. Continue?"
+        confirmLabel="Migrate"
+        variant="default"
+        onConfirm={handleMigrateFromLocal}
+      />
     </div>
   )
 }

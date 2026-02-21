@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { useRouter } from "next/navigation"
 
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -64,9 +65,11 @@ export function CreateQuarterDialog() {
       const newQuarter = await createQuarter(values)
       setOpen(false)
       form.reset()
+      toast.success("Quarter created")
       router.push(`/quarters/${newQuarter.id}`)
     } catch (error) {
       console.error("Failed to create quarter:", error)
+      toast.error("Failed to create quarter")
     }
   }
 

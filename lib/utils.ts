@@ -1,5 +1,6 @@
 import { type ClassValue, clsx } from "clsx"
 import { twMerge } from "tailwind-merge"
+import type { Status } from "./data/types"
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -40,4 +41,32 @@ export function getStatusLabel(status: string) {
     case 'off_track': return 'Off Track'
     default: return 'Unknown'
   }
+}
+
+const STATUS_CYCLE: Status[] = ['on_track', 'at_risk', 'off_track']
+
+export function getNextStatus(current: Status): Status {
+  const idx = STATUS_CYCLE.indexOf(current)
+  return STATUS_CYCLE[(idx + 1) % STATUS_CYCLE.length]
+}
+
+export function calculateKrProgress(
+  actionItems: { keyResultId: string; completed: boolean }[],
+  keyResultId: string
+): number {
+  const tasks = actionItems.filter(ai => ai.keyResultId === keyResultId)
+  if (tasks.length === 0) return 0
+  return (tasks.filter(t => t.completed).length / tasks.length) * 100
+}
+
+export function calculateObjectiveProgress(
+  keyResults: { id: string }[],
+  actionItems: { keyResultId: string; completed: boolean }[]
+): number {
+  if (keyResults.length === 0) return 0
+  const total = keyResults.reduce(
+    (sum, kr) => sum + calculateKrProgress(actionItems, kr.id),
+    0
+  )
+  return total / keyResults.length
 }

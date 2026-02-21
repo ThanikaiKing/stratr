@@ -1,10 +1,11 @@
 "use client"
 
 import { useParams, useRouter } from "next/navigation"
-import { ChevronLeft, MoreVertical, Trash, Target, ArrowLeft, ArrowRightLeft, GripVertical } from "lucide-react"
+import { ChevronLeft, MoreVertical, Trash, Target, ArrowLeft, ArrowRightLeft, GripVertical, CalendarDays } from "lucide-react"
 import Link from "next/link"
 import React, { useState, useCallback } from "react"
 import { format } from "date-fns"
+import { toast } from "sonner"
 import {
   DndContext,
   closestCenter,
@@ -36,10 +37,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useDataQuery } from "@/lib/data/use-data-query"
 import { useData } from "@/lib/data/provider"
-import { getStatusColor, getStatusLabel, cn } from "@/lib/utils"
-import type { ActionItem, Quarter } from "@/lib/data/types"
+import { getStatusColor, getStatusLabel, getNextStatus, calculateKrProgress, calculateObjectiveProgress, cn } from "@/lib/utils"
+import type { ActionItem, Objective, KeyResult, Quarter, Status } from "@/lib/data/types"
 
 import { CreateObjectiveDialog } from "@/components/objectives/create-objective-dialog"
 import { MoveObjectiveDialog } from "@/components/objectives/move-objective-dialog"
@@ -50,34 +52,30 @@ export default function QuarterDetailPage() {
   const params = useParams<{ id: string }>()
   const router = useRouter()
   const dataService = useData()
-  const { deleteQuarter, deleteObjective, deleteKeyResult, deleteActionItem, updateActionItem, updateObjective, updateActionItemOrders } = dataService
+  const {
+    deleteQuarter, deleteObjective, deleteKeyResult, deleteActionItem,
+    updateActionItem, updateObjective, updateActionItemOrders,
+    updateObjectiveOrders, updateKeyResultOrders,
+  } = dataService
   
   const [moveDialogOpen, setMoveDialogOpen] = useState(false)
   const [moveObjectiveId, setMoveObjectiveId] = useState<string | null>(null)
   const [moveObjectiveTitle, setMoveObjectiveTitle] = useState("")
 
-  const sensors = useSensors(
-    useSensor(TouchSensor, {
-      activationConstraint: { delay: 200, tolerance: 5 },
-    }),
-    useSensor(PointerSensor, {
-      activationConstraint: { delay: 200, tolerance: 5 },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    })
-  )
+  const [confirmState, setConfirmState] = useState<{
+    open: boolean; title: string; description: string; confirmLabel: string;
+    onConfirm: () => Promise<void>;
+  }>({ open: false, title: "", description: "", confirmLabel: "", onConfirm: async () => {} })
 
   const allQuarters = useDataQuery({
     queryFn: () => dataService.getQuarters(),
     tables: ['quarters'],
-    deps: [],
   })
 
   const quarter = useDataQuery({
     queryFn: async () => {
-      const q = await dataService.getQuarter(params.id);
-      return q ?? null;
+      const q = await dataService.getQuarter(params.id)
+      return q ?? null
     },
     tables: ['quarters'],
     deps: [params.id],
@@ -91,9 +89,9 @@ export default function QuarterDetailPage() {
 
   const keyResults = useDataQuery({
     queryFn: async () => {
-      if (!objectives || objectives.length === 0) return [];
-      const results = await Promise.all(objectives.map(o => dataService.getKeyResults(o.id)));
-      return results.flat();
+      if (!objectives || objectives.length === 0) return []
+      const results = await Promise.all(objectives.map(o => dataService.getKeyResults(o.id)))
+      return results.flat()
     },
     tables: ['key_results'],
     deps: [objectives?.map(o => o.id).join(',')],
@@ -102,14 +100,33 @@ export default function QuarterDetailPage() {
 
   const actionItems = useDataQuery({
     queryFn: async () => {
-      if (!keyResults || keyResults.length === 0) return [];
-      const results = await Promise.all(keyResults.map(kr => dataService.getActionItems(kr.id)));
-      return results.flat();
+      if (!keyResults || keyResults.length === 0) return []
+      const results = await Promise.all(keyResults.map(kr => dataService.getActionItems(kr.id)))
+      return results.flat()
     },
     tables: ['action_items'],
     deps: [keyResults?.map(kr => kr.id).join(',')],
     enabled: !!keyResults && keyResults.length > 0,
   })
+
+  const showConfirm = useCallback((opts: {
+    title: string; description: string; confirmLabel: string;
+    onConfirm: () => Promise<void>;
+  }) => {
+    setConfirmState({ ...opts, open: true })
+  }, [])
+
+  const sensors = useSensors(
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 200, tolerance: 5 },
+    }),
+    useSensor(PointerSensor, {
+      activationConstraint: { delay: 200, tolerance: 5 },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  )
 
   if (quarter === undefined || objectives === undefined) {
     return <QuarterDetailSkeleton />
@@ -132,11 +149,53 @@ export default function QuarterDetailPage() {
     )
   }
 
-  const handleDeleteQuarter = async () => {
-    if (confirm('Are you sure you want to delete this quarter?')) {
-      await deleteQuarter(quarter.id)
-      router.push('/quarters')
-    }
+  const handleDeleteQuarter = () => {
+    showConfirm({
+      title: "Delete Quarter",
+      description: "This will permanently delete this quarter and all its objectives, key results, and tasks. This action cannot be undone.",
+      confirmLabel: "Delete Quarter",
+      onConfirm: async () => {
+        try {
+          await deleteQuarter(quarter.id)
+          toast.success("Quarter deleted")
+          router.push('/quarters')
+        } catch {
+          toast.error("Failed to delete quarter")
+        }
+      },
+    })
+  }
+
+  const handleDeleteObjective = (objective: Objective) => {
+    showConfirm({
+      title: "Delete Objective",
+      description: `Delete "${objective.title}" and all its key results and tasks?`,
+      confirmLabel: "Delete",
+      onConfirm: async () => {
+        try {
+          await deleteObjective(objective.id)
+          toast.success("Objective deleted")
+        } catch {
+          toast.error("Failed to delete objective")
+        }
+      },
+    })
+  }
+
+  const handleDeleteKeyResult = (kr: KeyResult) => {
+    showConfirm({
+      title: "Delete Key Result",
+      description: `Delete "${kr.title}" and all its tasks?`,
+      confirmLabel: "Delete",
+      onConfirm: async () => {
+        try {
+          await deleteKeyResult(kr.id)
+          toast.success("Key result deleted")
+        } catch {
+          toast.error("Failed to delete key result")
+        }
+      },
+    })
   }
 
   const handleMoveObjective = async (targetQuarterId: string) => {
@@ -144,6 +203,16 @@ export default function QuarterDetailPage() {
     await updateObjective(moveObjectiveId, { quarterId: targetQuarterId })
     setMoveObjectiveId(null)
     setMoveObjectiveTitle("")
+  }
+
+  const handleStatusToggle = async (objective: Objective) => {
+    const next = getNextStatus(objective.status)
+    try {
+      await updateObjective(objective.id, { status: next })
+      toast.success(`Status changed to ${getStatusLabel(next)}`)
+    } catch {
+      toast.error("Failed to update status")
+    }
   }
 
   return (
@@ -196,180 +265,46 @@ export default function QuarterDetailPage() {
           <CreateObjectiveDialog quarterId={quarter.id} nextSortOrder={0} />
         </Card>
       ) : (
-        <div className="grid gap-5">
-          {objectives.map((objective, objIndex) => {
-            const krs = keyResults?.filter(kr => kr.objectiveId === objective.id).sort((a,b) => a.sortOrder - b.sortOrder) || []
-            
-            let objProgress = 0
-            if (krs.length > 0) {
-              const krProgresses = krs.map(kr => {
-                const tasks = actionItems?.filter(ai => ai.keyResultId === kr.id) || []
-                if (tasks.length === 0) return 0
-                const completed = tasks.filter(t => t.completed).length
-                return (completed / tasks.length) * 100
-              })
-              objProgress = krProgresses.reduce((a, b) => a + b, 0) / krProgresses.length
-            }
-
-            return (
-              <Card
-                key={objective.id}
-                className={cn(
-                  "overflow-hidden border-border/40 bg-card/80 backdrop-blur-sm transition-all duration-300 hover:shadow-md",
-                  "animate-fade-in-up"
-                )}
-                style={{ opacity: 0, animationDelay: `${objIndex * 0.08}s` }}
-              >
-                {/* Objective Header */}
-                <CardHeader className="bg-gradient-to-r from-muted/40 to-transparent border-b border-border/30 pb-4">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="space-y-2 flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <CardTitle className="text-lg font-bold tracking-tight sm:text-xl">{objective.title}</CardTitle>
-                        <span className={cn("shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider", getStatusColor(objective.status))}>
-                          {getStatusLabel(objective.status)}
-                        </span>
-                      </div>
-                      {objective.description && (
-                        <p className="text-sm text-muted-foreground leading-relaxed">{objective.description}</p>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-3 shrink-0">
-                      <div className="text-right">
-                        <div className="text-2xl font-black text-primary">{objProgress.toFixed(0)}%</div>
-                      </div>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:bg-background/80">
-                            <MoreVertical className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem
-                            onClick={() => {
-                              setMoveObjectiveId(objective.id)
-                              setMoveObjectiveTitle(objective.title)
-                              setMoveDialogOpen(true)
-                            }}
-                          >
-                            <ArrowRightLeft className="mr-2 h-4 w-4" /> Move to Quarter
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem 
-                            className="text-destructive"
-                            onClick={() => {
-                              if (confirm('Delete this objective and all its key results?')) {
-                                deleteObjective(objective.id)
-                              }
-                            }}
-                          >
-                            <Trash className="mr-2 h-4 w-4" /> Delete Objective
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                  </div>
-                  <Progress value={objProgress} className="h-2 mt-4" />
-                </CardHeader>
-
-                {/* Key Results */}
-                <CardContent className="p-0">
-                  <div className="flex flex-col gap-1 p-2">
-                    {krs.length === 0 ? (
-                      <div className="p-8 text-center">
-                        <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-muted mb-4">
-                          <Target className="h-6 w-6 text-muted-foreground" />
-                        </div>
-                        <p className="text-sm font-medium mb-1">No Key Results</p>
-                        <p className="text-sm text-muted-foreground mb-4">Add measurable outcomes to track progress.</p>
-                        <CreateKeyResultDialog objectiveId={objective.id} nextSortOrder={0} />
-                      </div>
-                    ) : (
-                      <>
-                        {krs.map((kr) => {
-                          const tasks = actionItems?.filter(ai => ai.keyResultId === kr.id).sort((a,b) => a.sortOrder - b.sortOrder) || []
-                          const completedTasks = tasks.filter(t => t.completed).length
-                          const krProgress = tasks.length === 0 ? 0 : (completedTasks / tasks.length) * 100
-                          
-                          return (
-                            <div key={kr.id} className="rounded-xl border border-border/30 bg-background/80 p-4 sm:p-5 transition-all duration-200 hover:border-border/60 hover:bg-background">
-                              {/* KR Header */}
-                              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-4">
-                                <div className="space-y-2 flex-1 min-w-0">
-                                  <h4 className="font-semibold leading-tight tracking-tight text-sm sm:text-base">{kr.title}</h4>
-                                  <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-sm text-muted-foreground">
-                                    <div className="flex items-center gap-2 bg-muted/40 px-3 py-1.5 rounded-lg border border-border/30">
-                                      <span className="font-medium text-foreground text-[11px] uppercase tracking-wider">Tasks</span>
-                                      <span className="font-mono font-bold text-foreground">{completedTasks}</span>
-                                    </div>
-                                    <div className="flex items-center gap-1.5">
-                                      <span className="text-muted-foreground/50">/</span>
-                                      <span className="font-mono font-bold text-foreground">{tasks.length}</span>
-                                      <span className="font-medium text-muted-foreground">completed</span>
-                                    </div>
-                                  </div>
-                                </div>
-                                
-                                <div className="flex items-center gap-3 sm:w-48 lg:w-56">
-                                  <div className="flex-1 space-y-2">
-                                    <div className="flex items-center justify-between text-sm">
-                                      <span className="font-bold text-primary">{krProgress.toFixed(0)}%</span>
-                                    </div>
-                                    <Progress value={krProgress} className="h-1.5" />
-                                  </div>
-                                  <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                      <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:bg-muted shrink-0">
-                                        <MoreVertical className="h-4 w-4" />
-                                      </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end">
-                                      <DropdownMenuItem 
-                                        className="text-destructive"
-                                        onClick={() => {
-                                          if (confirm('Delete this key result?')) {
-                                            deleteKeyResult(kr.id)
-                                          }
-                                        }}
-                                      >
-                                        <Trash className="mr-2 h-4 w-4" /> Delete Key Result
-                                      </DropdownMenuItem>
-                                    </DropdownMenuContent>
-                                  </DropdownMenu>
-                                </div>
-                              </div>
-
-                              {/* Action Items */}
-                              <SortableTaskList
-                                tasks={tasks}
-                                keyResultId={kr.id}
-                                sensors={sensors}
-                                onToggle={(taskId, checked) => {
-                                  updateActionItem(taskId, {
-                                    completed: checked,
-                                    completedAt: checked ? new Date() : undefined,
-                                  })
-                                }}
-                                onDelete={deleteActionItem}
-                                onReorder={async (reordered) => {
-                                  const updates = reordered.map((t, i) => ({ id: t.id, sortOrder: i }))
-                                  await updateActionItemOrders(updates)
-                                }}
-                              />
-                            </div>
-                          )
-                        })}
-                        <div className="p-3 mt-1 flex justify-center">
-                          <CreateKeyResultDialog objectiveId={objective.id} nextSortOrder={krs.length} />
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            )
-          })}
-        </div>
+        <SortableObjectiveList
+          objectives={objectives}
+          keyResults={keyResults || []}
+          actionItems={actionItems || []}
+          sensors={sensors}
+          quarter={quarter}
+          allQuarters={allQuarters || []}
+          onDeleteObjective={handleDeleteObjective}
+          onDeleteKeyResult={handleDeleteKeyResult}
+          onDeleteActionItem={async (id) => {
+            try {
+              await deleteActionItem(id)
+              toast.success("Task deleted")
+            } catch { toast.error("Failed to delete task") }
+          }}
+          onToggleActionItem={(taskId, checked) => {
+            updateActionItem(taskId, {
+              completed: checked,
+              completedAt: checked ? new Date() : undefined,
+            })
+          }}
+          onReorderActionItems={async (reordered) => {
+            const updates = reordered.map((t, i) => ({ id: t.id, sortOrder: i }))
+            await updateActionItemOrders(updates)
+          }}
+          onReorderObjectives={async (reordered) => {
+            const updates = reordered.map((o, i) => ({ id: o.id, sortOrder: i }))
+            await updateObjectiveOrders(updates)
+          }}
+          onReorderKeyResults={async (reordered) => {
+            const updates = reordered.map((kr, i) => ({ id: kr.id, sortOrder: i }))
+            await updateKeyResultOrders(updates)
+          }}
+          onStatusToggle={handleStatusToggle}
+          onMoveObjective={(obj) => {
+            setMoveObjectiveId(obj.id)
+            setMoveObjectiveTitle(obj.title)
+            setMoveDialogOpen(true)
+          }}
+        />
       )}
 
       <MoveObjectiveDialog
@@ -380,27 +315,398 @@ export default function QuarterDetailPage() {
         quarters={allQuarters || []}
         onMove={handleMoveObjective}
       />
+
+      <ConfirmDialog
+        open={confirmState.open}
+        onOpenChange={(open) => setConfirmState(s => ({ ...s, open }))}
+        title={confirmState.title}
+        description={confirmState.description}
+        confirmLabel={confirmState.confirmLabel}
+        variant="destructive"
+        onConfirm={confirmState.onConfirm}
+      />
     </div>
   )
 }
 
+// --- Sortable Objective List (DnD for objectives) ---
+
+function SortableObjectiveList({
+  objectives, keyResults, actionItems, sensors, quarter, allQuarters,
+  onDeleteObjective, onDeleteKeyResult, onDeleteActionItem,
+  onToggleActionItem, onReorderActionItems, onReorderObjectives,
+  onReorderKeyResults, onStatusToggle, onMoveObjective,
+}: {
+  objectives: Objective[]
+  keyResults: KeyResult[]
+  actionItems: ActionItem[]
+  sensors: ReturnType<typeof useSensors>
+  quarter: Quarter
+  allQuarters: Quarter[]
+  onDeleteObjective: (obj: Objective) => void
+  onDeleteKeyResult: (kr: KeyResult) => void
+  onDeleteActionItem: (id: string) => Promise<void>
+  onToggleActionItem: (id: string, checked: boolean) => void
+  onReorderActionItems: (tasks: ActionItem[]) => Promise<void>
+  onReorderObjectives: (objs: Objective[]) => Promise<void>
+  onReorderKeyResults: (krs: KeyResult[]) => Promise<void>
+  onStatusToggle: (obj: Objective) => void
+  onMoveObjective: (obj: Objective) => void
+}) {
+  const [localObjectives, setLocalObjectives] = useState<Objective[] | null>(null)
+  const displayObjectives = localObjectives ?? objectives
+
+  React.useEffect(() => { setLocalObjectives(null) }, [objectives])
+
+  const handleDragEnd = useCallback(async (event: DragEndEvent) => {
+    const { active, over } = event
+    if (!over || active.id === over.id) return
+    const oldIndex = displayObjectives.findIndex(o => o.id === active.id)
+    const newIndex = displayObjectives.findIndex(o => o.id === over.id)
+    if (oldIndex === -1 || newIndex === -1) return
+    const reordered = arrayMove(displayObjectives, oldIndex, newIndex)
+    setLocalObjectives(reordered)
+    await onReorderObjectives(reordered)
+  }, [displayObjectives, onReorderObjectives])
+
+  return (
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+      <SortableContext items={displayObjectives.map(o => o.id)} strategy={verticalListSortingStrategy}>
+        <div className="grid gap-5">
+          {displayObjectives.map((objective, objIndex) => (
+            <SortableObjectiveCard
+              key={objective.id}
+              objective={objective}
+              objIndex={objIndex}
+              keyResults={keyResults.filter(kr => kr.objectiveId === objective.id).sort((a, b) => a.sortOrder - b.sortOrder)}
+              actionItems={actionItems}
+              sensors={sensors}
+              quarter={quarter}
+              onDeleteObjective={onDeleteObjective}
+              onDeleteKeyResult={onDeleteKeyResult}
+              onDeleteActionItem={onDeleteActionItem}
+              onToggleActionItem={onToggleActionItem}
+              onReorderActionItems={onReorderActionItems}
+              onReorderKeyResults={onReorderKeyResults}
+              onStatusToggle={onStatusToggle}
+              onMoveObjective={onMoveObjective}
+            />
+          ))}
+        </div>
+      </SortableContext>
+    </DndContext>
+  )
+}
+
+// --- Sortable Objective Card ---
+
+function SortableObjectiveCard({
+  objective, objIndex, keyResults, actionItems, sensors, quarter,
+  onDeleteObjective, onDeleteKeyResult, onDeleteActionItem,
+  onToggleActionItem, onReorderActionItems, onReorderKeyResults,
+  onStatusToggle, onMoveObjective,
+}: {
+  objective: Objective
+  objIndex: number
+  keyResults: KeyResult[]
+  actionItems: ActionItem[]
+  sensors: ReturnType<typeof useSensors>
+  quarter: Quarter
+  onDeleteObjective: (obj: Objective) => void
+  onDeleteKeyResult: (kr: KeyResult) => void
+  onDeleteActionItem: (id: string) => Promise<void>
+  onToggleActionItem: (id: string, checked: boolean) => void
+  onReorderActionItems: (tasks: ActionItem[]) => Promise<void>
+  onReorderKeyResults: (krs: KeyResult[]) => Promise<void>
+  onStatusToggle: (obj: Objective) => void
+  onMoveObjective: (obj: Objective) => void
+}) {
+  const {
+    attributes, listeners, setNodeRef, setActivatorNodeRef,
+    transform, transition, isDragging,
+  } = useSortable({ id: objective.id })
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    zIndex: isDragging ? 50 : undefined,
+  }
+
+  const objProgress = calculateObjectiveProgress(keyResults, actionItems)
+
+  return (
+    <Card
+      ref={setNodeRef}
+      className={cn(
+        "overflow-hidden border-border/40 bg-card/80 backdrop-blur-sm transition-all duration-300 hover:shadow-md",
+        "animate-fade-in-up",
+        isDragging && "shadow-lg ring-1 ring-primary/20 opacity-95"
+      )}
+      style={isDragging ? style : { ...style, opacity: 0, animationDelay: `${objIndex * 0.08}s` }}
+    >
+      <CardHeader className="bg-gradient-to-r from-muted/40 to-transparent border-b border-border/30 pb-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex items-start gap-2 flex-1 min-w-0">
+            <button
+              ref={setActivatorNodeRef}
+              {...attributes}
+              {...listeners}
+              className="touch-none p-1 mt-0.5 rounded opacity-40 hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-grab active:cursor-grabbing shrink-0"
+              tabIndex={-1}
+            >
+              <GripVertical className="h-4 w-4 text-muted-foreground" />
+            </button>
+            <div className="space-y-2 flex-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle className="text-lg font-bold tracking-tight sm:text-xl">{objective.title}</CardTitle>
+                <button
+                  onClick={() => onStatusToggle(objective)}
+                  className={cn(
+                    "shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-all hover:scale-105 hover:ring-2 hover:ring-offset-1 hover:ring-current/20",
+                    getStatusColor(objective.status)
+                  )}
+                  title={`Click to change status (currently: ${getStatusLabel(objective.status)})`}
+                >
+                  {getStatusLabel(objective.status)}
+                </button>
+              </div>
+              {objective.description && (
+                <p className="text-sm text-muted-foreground leading-relaxed">{objective.description}</p>
+              )}
+            </div>
+          </div>
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="text-right">
+              <div className="text-2xl font-black text-primary">{objProgress.toFixed(0)}%</div>
+            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:bg-background/80">
+                  <MoreVertical className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => onMoveObjective(objective)}>
+                  <ArrowRightLeft className="mr-2 h-4 w-4" /> Move to Quarter
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="text-destructive"
+                  onClick={() => onDeleteObjective(objective)}
+                >
+                  <Trash className="mr-2 h-4 w-4" /> Delete Objective
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+        <Progress value={objProgress} className="h-2 mt-4" />
+      </CardHeader>
+
+      <CardContent className="p-0">
+        <SortableKeyResultList
+          keyResults={keyResults}
+          actionItems={actionItems}
+          objectiveId={objective.id}
+          sensors={sensors}
+          onDeleteKeyResult={onDeleteKeyResult}
+          onDeleteActionItem={onDeleteActionItem}
+          onToggleActionItem={onToggleActionItem}
+          onReorderActionItems={onReorderActionItems}
+          onReorderKeyResults={onReorderKeyResults}
+        />
+      </CardContent>
+    </Card>
+  )
+}
+
+// --- Sortable Key Result List (DnD for KRs) ---
+
+function SortableKeyResultList({
+  keyResults, actionItems, objectiveId, sensors,
+  onDeleteKeyResult, onDeleteActionItem, onToggleActionItem,
+  onReorderActionItems, onReorderKeyResults,
+}: {
+  keyResults: KeyResult[]
+  actionItems: ActionItem[]
+  objectiveId: string
+  sensors: ReturnType<typeof useSensors>
+  onDeleteKeyResult: (kr: KeyResult) => void
+  onDeleteActionItem: (id: string) => Promise<void>
+  onToggleActionItem: (id: string, checked: boolean) => void
+  onReorderActionItems: (tasks: ActionItem[]) => Promise<void>
+  onReorderKeyResults: (krs: KeyResult[]) => Promise<void>
+}) {
+  const [localKrs, setLocalKrs] = useState<KeyResult[] | null>(null)
+  const displayKrs = localKrs ?? keyResults
+
+  React.useEffect(() => { setLocalKrs(null) }, [keyResults])
+
+  const handleDragEnd = useCallback(async (event: DragEndEvent) => {
+    const { active, over } = event
+    if (!over || active.id === over.id) return
+    const oldIndex = displayKrs.findIndex(kr => kr.id === active.id)
+    const newIndex = displayKrs.findIndex(kr => kr.id === over.id)
+    if (oldIndex === -1 || newIndex === -1) return
+    const reordered = arrayMove(displayKrs, oldIndex, newIndex)
+    setLocalKrs(reordered)
+    await onReorderKeyResults(reordered)
+  }, [displayKrs, onReorderKeyResults])
+
+  if (keyResults.length === 0) {
+    return (
+      <div className="flex flex-col gap-1 p-2">
+        <div className="p-8 text-center">
+          <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-muted mb-4">
+            <Target className="h-6 w-6 text-muted-foreground" />
+          </div>
+          <p className="text-sm font-medium mb-1">No Key Results</p>
+          <p className="text-sm text-muted-foreground mb-4">Add measurable outcomes to track progress.</p>
+          <CreateKeyResultDialog objectiveId={objectiveId} nextSortOrder={0} />
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-1 p-2">
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+        <SortableContext items={displayKrs.map(kr => kr.id)} strategy={verticalListSortingStrategy}>
+          {displayKrs.map((kr) => (
+            <SortableKeyResultCard
+              key={kr.id}
+              kr={kr}
+              actionItems={actionItems}
+              sensors={sensors}
+              onDeleteKeyResult={onDeleteKeyResult}
+              onDeleteActionItem={onDeleteActionItem}
+              onToggleActionItem={onToggleActionItem}
+              onReorderActionItems={onReorderActionItems}
+            />
+          ))}
+        </SortableContext>
+      </DndContext>
+      <div className="p-3 mt-1 flex justify-center">
+        <CreateKeyResultDialog objectiveId={objectiveId} nextSortOrder={keyResults.length} />
+      </div>
+    </div>
+  )
+}
+
+// --- Sortable Key Result Card ---
+
+function SortableKeyResultCard({
+  kr, actionItems, sensors,
+  onDeleteKeyResult, onDeleteActionItem, onToggleActionItem, onReorderActionItems,
+}: {
+  kr: KeyResult
+  actionItems: ActionItem[]
+  sensors: ReturnType<typeof useSensors>
+  onDeleteKeyResult: (kr: KeyResult) => void
+  onDeleteActionItem: (id: string) => Promise<void>
+  onToggleActionItem: (id: string, checked: boolean) => void
+  onReorderActionItems: (tasks: ActionItem[]) => Promise<void>
+}) {
+  const {
+    attributes, listeners, setNodeRef, setActivatorNodeRef,
+    transform, transition, isDragging,
+  } = useSortable({ id: kr.id })
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    zIndex: isDragging ? 50 : undefined,
+  }
+
+  const tasks = (actionItems || []).filter(ai => ai.keyResultId === kr.id).sort((a, b) => a.sortOrder - b.sortOrder)
+  const completedTasks = tasks.filter(t => t.completed).length
+  const krProgress = calculateKrProgress(actionItems, kr.id)
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={cn(
+        "rounded-xl border border-border/30 bg-background/80 p-4 sm:p-5 transition-all duration-200 hover:border-border/60 hover:bg-background",
+        isDragging && "shadow-lg ring-1 ring-primary/20 opacity-95"
+      )}
+    >
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-4">
+        <div className="flex items-start gap-2 flex-1 min-w-0">
+          <button
+            ref={setActivatorNodeRef}
+            {...attributes}
+            {...listeners}
+            className="touch-none p-0.5 mt-0.5 rounded opacity-40 hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-grab active:cursor-grabbing shrink-0"
+            tabIndex={-1}
+          >
+            <GripVertical className="h-3.5 w-3.5 text-muted-foreground" />
+          </button>
+          <div className="space-y-2 flex-1 min-w-0">
+            <h4 className="font-semibold leading-tight tracking-tight text-sm sm:text-base">{kr.title}</h4>
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-sm text-muted-foreground">
+              <div className="flex items-center gap-2 bg-muted/40 px-3 py-1.5 rounded-lg border border-border/30">
+                <span className="font-medium text-foreground text-[11px] uppercase tracking-wider">Tasks</span>
+                <span className="font-mono font-bold text-foreground">{completedTasks}</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-muted-foreground/50">/</span>
+                <span className="font-mono font-bold text-foreground">{tasks.length}</span>
+                <span className="font-medium text-muted-foreground">completed</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <div className="flex items-center gap-3 sm:w-48 lg:w-56">
+          <div className="flex-1 space-y-2">
+            <div className="flex items-center justify-between text-sm">
+              <span className="font-bold text-primary">{krProgress.toFixed(0)}%</span>
+            </div>
+            <Progress value={krProgress} className="h-1.5" />
+          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:bg-muted shrink-0">
+                <MoreVertical className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                className="text-destructive"
+                onClick={() => onDeleteKeyResult(kr)}
+              >
+                <Trash className="mr-2 h-4 w-4" /> Delete Key Result
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+
+      <SortableTaskList
+        tasks={tasks}
+        keyResultId={kr.id}
+        sensors={sensors}
+        onToggle={onToggleActionItem}
+        onDelete={onDeleteActionItem}
+        onReorder={onReorderActionItems}
+      />
+    </div>
+  )
+}
+
+// --- Sortable Task Item ---
+
 function SortableTaskItem({
-  task,
-  onToggle,
-  onDelete,
+  task, onToggle, onDelete,
 }: {
   task: ActionItem
   onToggle: (id: string, checked: boolean) => void
-  onDelete: (id: string) => void
+  onDelete: (id: string) => Promise<void>
 }) {
   const {
-    attributes,
-    listeners,
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging,
+    attributes, listeners, setNodeRef, setActivatorNodeRef,
+    transform, transition, isDragging,
   } = useSortable({ id: task.id })
 
   const style = {
@@ -408,6 +714,8 @@ function SortableTaskItem({
     transition,
     zIndex: isDragging ? 50 : undefined,
   }
+
+  const isOverdue = task.dueDate && !task.completed && task.dueDate < new Date()
 
   return (
     <div
@@ -418,7 +726,7 @@ function SortableTaskItem({
         isDragging && "bg-muted/60 shadow-sm ring-1 ring-border/50 opacity-90"
       )}
     >
-      <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center gap-2 min-w-0 flex-1">
         <button
           ref={setActivatorNodeRef}
           {...attributes}
@@ -433,12 +741,24 @@ function SortableTaskItem({
           onCheckedChange={(checked) => onToggle(task.id, checked === true)}
           className="h-4 w-4 rounded-[5px] shrink-0"
         />
-        <span className={cn(
-          "text-sm transition-all truncate",
-          task.completed ? "line-through text-muted-foreground" : "text-foreground/80"
-        )}>
-          {task.title}
-        </span>
+        <div className="min-w-0 flex-1">
+          <span className={cn(
+            "text-sm transition-all truncate block",
+            task.completed ? "line-through text-muted-foreground" : "text-foreground/80"
+          )}>
+            {task.title}
+          </span>
+          {task.dueDate && (
+            <span className={cn(
+              "text-[11px] flex items-center gap-1",
+              isOverdue ? "text-red-500 font-medium" : "text-muted-foreground"
+            )}>
+              <CalendarDays className="h-3 w-3" />
+              {format(task.dueDate, 'MMM d')}
+              {isOverdue && " (overdue)"}
+            </span>
+          )}
+        </div>
       </div>
       <Button
         variant="ghost"
@@ -452,19 +772,16 @@ function SortableTaskItem({
   )
 }
 
+// --- Sortable Task List ---
+
 function SortableTaskList({
-  tasks,
-  keyResultId,
-  sensors,
-  onToggle,
-  onDelete,
-  onReorder,
+  tasks, keyResultId, sensors, onToggle, onDelete, onReorder,
 }: {
   tasks: ActionItem[]
   keyResultId: string
   sensors: ReturnType<typeof useSensors>
   onToggle: (id: string, checked: boolean) => void
-  onDelete: (id: string) => void
+  onDelete: (id: string) => Promise<void>
   onReorder: (tasks: ActionItem[]) => Promise<void>
 }) {
   const [localTasks, setLocalTasks] = useState<ActionItem[] | null>(null)
@@ -514,6 +831,8 @@ function SortableTaskList({
     </div>
   )
 }
+
+// --- Skeleton ---
 
 function QuarterDetailSkeleton() {
   return (

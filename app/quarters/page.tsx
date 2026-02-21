@@ -1,13 +1,15 @@
 "use client"
 
 import { useState } from "react"
-import { CalendarDays, ChevronDown, ChevronRight, MoreVertical, Trash, ArrowRight } from "lucide-react"
+import { CalendarDays, ChevronDown, MoreVertical, Trash, ArrowRight } from "lucide-react"
 import Link from "next/link"
+import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useDataQuery } from "@/lib/data/use-data-query"
 import { useData } from "@/lib/data/provider"
 import { CreateQuarterDialog } from "@/components/quarters/create-quarter-dialog"
@@ -18,6 +20,10 @@ export default function QuartersPage() {
   const dataService = useData()
   const { deleteQuarter } = dataService
   const [expandedQuarters, setExpandedQuarters] = useState<Record<string, boolean>>({})
+  const [confirmState, setConfirmState] = useState<{
+    open: boolean; title: string; description: string; confirmLabel: string;
+    onConfirm: () => Promise<void>;
+  }>({ open: false, title: "", description: "", confirmLabel: "", onConfirm: async () => {} })
   
   const quarters = useDataQuery({
     queryFn: () => dataService.getQuarters(),
@@ -103,9 +109,20 @@ export default function QuartersPage() {
                       <DropdownMenuItem 
                         className="text-destructive focus:text-destructive"
                         onClick={() => {
-                          if (confirm('Are you sure you want to delete this quarter and all its objectives, key results, and tasks?')) {
-                            deleteQuarter(quarter.id)
-                          }
+                          setConfirmState({
+                            open: true,
+                            title: "Delete Quarter",
+                            description: `Delete Q${quarter.quarter} ${quarter.year} and all its objectives, key results, and tasks? This action cannot be undone.`,
+                            confirmLabel: "Delete Quarter",
+                            onConfirm: async () => {
+                              try {
+                                await deleteQuarter(quarter.id)
+                                toast.success("Quarter deleted")
+                              } catch {
+                                toast.error("Failed to delete quarter")
+                              }
+                            },
+                          })
                         }}
                       >
                         <Trash className="mr-2 h-4 w-4" />
@@ -169,6 +186,16 @@ export default function QuartersPage() {
           })}
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmState.open}
+        onOpenChange={(open) => setConfirmState(s => ({ ...s, open }))}
+        title={confirmState.title}
+        description={confirmState.description}
+        confirmLabel={confirmState.confirmLabel}
+        variant="destructive"
+        onConfirm={confirmState.onConfirm}
+      />
     </>
   )
 }

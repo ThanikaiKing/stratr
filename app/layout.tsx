@@ -6,6 +6,7 @@ import { DataProvider } from "@/lib/data/provider";
 import { AuthProvider } from "@/lib/auth/provider";
 import { AuthGuard } from "@/lib/auth/auth-guard";
 import { AppShell } from "@/components/layout/app-shell";
+import { Toaster } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
@@ -40,6 +41,7 @@ export default function RootLayout({
             </DataProvider>
           </AuthProvider>
         </ThemeProvider>
+        <Toaster richColors closeButton position="bottom-right" />
       </body>
     </html>
   );

@@ -1,8 +1,10 @@
 "use client"
 
 import { useState, useMemo } from "react"
-import { Plus, TrendingUp, Target, BarChart3, CheckCircle2, ArrowRight, Calendar, Filter } from "lucide-react"
+import { Plus, TrendingUp, Target, BarChart3, CheckCircle2, ArrowRight, Calendar, Filter, CalendarDays } from "lucide-react"
 import { useRouter } from "next/navigation"
+import { format } from "date-fns"
+import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -11,7 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useDataQuery } from "@/lib/data/use-data-query"
 import { useData } from "@/lib/data/provider"
-import { getCurrentQuarterInfo, getStatusColor, getStatusLabel, cn } from "@/lib/utils"
+import { getCurrentQuarterInfo, getStatusColor, getStatusLabel, calculateObjectiveProgress, cn } from "@/lib/utils"
 import { Progress } from "@/components/ui/progress"
 
 const statCards = [
@@ -39,27 +41,24 @@ export default function Dashboard() {
     if (!allQuarters || allQuarters.length === 0) {
       return { availableYears: [], availableQuartersForYear: [] }
     }
-
     const years = [...new Set(allQuarters.map(q => q.year))].sort((a, b) => b - a)
     const quartersForYear = allQuarters
       .filter(q => q.year === selectedYear)
       .map(q => q.quarter)
       .sort((a, b) => a - b)
-
     return { availableYears: years, availableQuartersForYear: quartersForYear }
   }, [allQuarters, selectedYear])
 
-  const selectedQuarter = useDataQuery({
-    queryFn: async () => {
-      const quarters = await dataService.getQuarters();
-      return quarters.find(q => q.year === selectedYear && q.quarter === selectedQuarterNum) ?? null;
-    },
-    tables: ['quarters'],
-    deps: [selectedYear, selectedQuarterNum],
-  })
+  const selectedQuarter = useMemo(() => {
+    if (!allQuarters) return undefined
+    return allQuarters.find(q => q.year === selectedYear && q.quarter === selectedQuarterNum) ?? null
+  }, [allQuarters, selectedYear, selectedQuarterNum])
 
   const objectives = useDataQuery({
-    queryFn: () => selectedQuarter ? dataService.getObjectives(selectedQuarter.id) : Promise.resolve([]),
+    queryFn: async () => {
+      if (!selectedQuarter) return []
+      return dataService.getObjectives(selectedQuarter.id)
+    },
     tables: ['objectives'],
     deps: [selectedQuarter?.id],
     enabled: !!selectedQuarter,
@@ -67,9 +66,9 @@ export default function Dashboard() {
 
   const keyResults = useDataQuery({
     queryFn: async () => {
-      if (!objectives || objectives.length === 0) return [];
-      const results = await Promise.all(objectives.map(o => dataService.getKeyResults(o.id)));
-      return results.flat();
+      if (!objectives || objectives.length === 0) return []
+      const results = await Promise.all(objectives.map(o => dataService.getKeyResults(o.id)))
+      return results.flat()
     },
     tables: ['key_results'],
     deps: [objectives?.map(o => o.id).join(',')],
@@ -78,9 +77,9 @@ export default function Dashboard() {
 
   const allActionItems = useDataQuery({
     queryFn: async () => {
-      if (!keyResults || keyResults.length === 0) return [];
-      const results = await Promise.all(keyResults.map(kr => dataService.getActionItems(kr.id)));
-      return results.flat();
+      if (!keyResults || keyResults.length === 0) return []
+      const results = await Promise.all(keyResults.map(kr => dataService.getActionItems(kr.id)))
+      return results.flat()
     },
     tables: ['action_items'],
     deps: [keyResults?.map(kr => kr.id).join(',')],
@@ -125,16 +124,9 @@ export default function Dashboard() {
     }
   }
 
-  let totalProgress = 0
-  if (keyResults && keyResults.length > 0) {
-    const krProgresses = keyResults.map(kr => {
-      const tasks = (allActionItems || []).filter(ai => ai.keyResultId === kr.id)
-      if (tasks.length === 0) return 0
-      const completed = tasks.filter(t => t.completed).length
-      return (completed / tasks.length) * 100
-    })
-    totalProgress = krProgresses.reduce((a, b) => a + b, 0) / krProgresses.length
-  }
+  const totalProgress = keyResults && keyResults.length > 0
+    ? calculateObjectiveProgress(keyResults, allActionItems || [])
+    : 0
 
   const upcomingActionItems = (allActionItems || [])
     .filter(ai => !ai.completed)
@@ -317,16 +309,7 @@ export default function Dashboard() {
                 ) : (
                   objectives.map(objective => {
                     const krs = keyResults?.filter(kr => kr.objectiveId === objective.id) || []
-                    let progress = 0
-                    if (krs.length > 0) {
-                      const krProgresses = krs.map(kr => {
-                        const tasks = (allActionItems || []).filter(ai => ai.keyResultId === kr.id)
-                        if (tasks.length === 0) return 0
-                        const completed = tasks.filter(t => t.completed).length
-                        return (completed / tasks.length) * 100
-                      })
-                      progress = krProgresses.reduce((a, b) => a + b, 0) / krProgresses.length
-                    }
+                    const progress = calculateObjectiveProgress(krs, allActionItems || [])
 
                     return (
                       <div
@@ -364,43 +347,56 @@ export default function Dashboard() {
                 <CardDescription>Tasks that need your attention.</CardDescription>
               </CardHeader>
               <CardContent>
-                {!upcomingActionItems || upcomingActionItems.length === 0 ? (
+                {!allActionItems || allActionItems.filter(ai => !ai.completed).length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-10 text-center border-2 border-dashed rounded-2xl border-border/50">
                     <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/10 mb-3">
                       <CheckCircle2 className="h-6 w-6 text-emerald-500" />
                     </div>
-                    <p className="text-sm font-medium">You&apos;re all caught up!</p>
-                    <p className="text-xs text-muted-foreground mt-1">No pending tasks right now.</p>
+                    <p className="text-sm font-medium">
+                      {allActionItems && allActionItems.length > 0 ? "You're all caught up!" : "No tasks yet"}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {allActionItems && allActionItems.length > 0 ? "All tasks completed." : "Add tasks to your key results to get started."}
+                    </p>
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {upcomingActionItems.map(item => (
-                      <div key={item.id} className="flex items-center gap-3 p-3 rounded-xl border border-border/40 bg-background/50 hover:bg-accent/50 transition-all duration-200">
-                        <Checkbox
-                          checked={item.completed}
-                          onCheckedChange={(checked) => {
-                            updateActionItem(item.id, {
-                              completed: checked === true,
-                              completedAt: checked === true ? new Date() : undefined
-                            })
-                          }}
-                          className="h-4 w-4 rounded-[5px] shrink-0"
-                        />
-                        <div className="flex flex-col gap-1 min-w-0 flex-1">
-                          <span className={cn(
-                            "text-sm font-medium leading-tight truncate transition-all",
-                            item.completed ? "line-through text-muted-foreground" : ""
-                          )}>
-                            {item.title}
-                          </span>
-                          {item.dueDate && (
-                            <span className="text-xs text-muted-foreground">
-                              Due {item.dueDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                    {upcomingActionItems.map(item => {
+                      const isOverdue = item.dueDate && item.dueDate < new Date()
+                      return (
+                        <div key={item.id} className="flex items-center gap-3 p-3 rounded-xl border border-border/40 bg-background/50 hover:bg-accent/50 transition-all duration-200">
+                          <Checkbox
+                            checked={item.completed}
+                            onCheckedChange={(checked) => {
+                              updateActionItem(item.id, {
+                                completed: checked === true,
+                                completedAt: checked === true ? new Date() : undefined
+                              })
+                              if (checked) toast.success("Task completed")
+                            }}
+                            className="h-4 w-4 rounded-[5px] shrink-0"
+                          />
+                          <div className="flex flex-col gap-1 min-w-0 flex-1">
+                            <span className={cn(
+                              "text-sm font-medium leading-tight truncate transition-all",
+                              item.completed ? "line-through text-muted-foreground" : ""
+                            )}>
+                              {item.title}
                             </span>
-                          )}
+                            {item.dueDate && (
+                              <span className={cn(
+                                "text-xs flex items-center gap-1",
+                                isOverdue ? "text-red-500 font-medium" : "text-muted-foreground"
+                              )}>
+                                <CalendarDays className="h-3 w-3" />
+                                Due {format(item.dueDate, 'MMM d')}
+                                {isOverdue && " (overdue)"}
+                              </span>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 )}
               </CardContent>

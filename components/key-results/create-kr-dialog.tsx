@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { Plus } from "lucide-react"
+import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -54,8 +55,10 @@ export function CreateKeyResultDialog({ objectiveId, nextSortOrder }: { objectiv
         title: "",
         sortOrder: nextSortOrder + 1,
       })
+      toast.success("Key result created")
     } catch (error) {
       console.error("Failed to create key result:", error)
+      toast.error("Failed to create key result")
     }
   }
 

@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { Plus } from "lucide-react"
+import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -53,10 +54,12 @@ export function CreateObjectiveDialog({ quarterId, nextSortOrder }: { quarterId:
         title: "",
         description: "",
         status: "on_track",
-        sortOrder: nextSortOrder + 1, // Prepare for next one
+        sortOrder: nextSortOrder + 1,
       })
+      toast.success("Objective created")
     } catch (error) {
       console.error("Failed to create objective:", error)
+      toast.error("Failed to create objective")
     }
   }
 
